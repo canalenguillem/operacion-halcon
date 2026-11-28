@@ -268,8 +268,9 @@ def minus_circle(p0: Vec, d: Vec, t0: float, t1: float, c: Vec, r: float) -> lis
 
 def grid(source: str, poly: list[Vec], angle: float, sx: float, sz: float, kind: str = "calle",
          avenue_every: int = 0, line_jitter: float = 0.0, angle_jitter: float = 0.0,
-         wobble_m: float = 0.0, overshoot: float = 24.0) -> None:
-    """Rejilla girada `angle` grados recortada al polígono (y fuera de la Ronda del casco viejo)."""
+         wobble_m: float = 0.0, overshoot: float = 24.0, skip: tuple = ()) -> None:
+    """Rejilla girada `angle` grados recortada al polígono (y fuera de la Ronda del casco viejo).
+    `skip`: líneas (familia, k) que no se trazan porque ya pasa por ahí una arteria."""
     for fam, spacing in ((0, sx), (1, sz)):
         a = math.radians(angle + (90 if fam else 0))
         d = (math.cos(a), math.sin(a))
@@ -277,6 +278,8 @@ def grid(source: str, poly: list[Vec], angle: float, sx: float, sz: float, kind:
         projs = [p[0] * nrm[0] + p[1] * nrm[1] for p in poly]
         k0, k1 = math.floor(min(projs) / spacing), math.ceil(max(projs) / spacing)
         for k in range(k0, k1 + 1):
+            if (fam, k) in skip:
+                continue
             off = k * spacing + rng.uniform(-line_jitter, line_jitter)
             aj = math.radians(rng.uniform(-angle_jitter, angle_jitter))
             dd = (d[0] * math.cos(aj) - d[1] * math.sin(aj), d[0] * math.sin(aj) + d[1] * math.cos(aj))
@@ -346,7 +349,7 @@ def build_hill() -> None:
 def build_districts() -> None:
     # Ensanche: rejilla regular al norte del casco viejo.
     ens = [(-650, -430), (720, -430), (720, 160), (-470, 160)]
-    grid("ensanche", ens, 0, 110, 110, avenue_every=4)
+    grid("ensanche", ens, 0, 110, 110, avenue_every=4, skip=((1, 0),))  # la línea x = 0 es la Gran Vía
     outline(ens, [0, 1], "calle", "ensanche")
     # Distrito financiero: rejilla girada, manzanas pequeñas y avenidas.
     fin = [(150, 160), (1000, 160), (1000, 700), (150, 700)]
@@ -371,7 +374,7 @@ def build_districts() -> None:
     grid("bajos", bajos_e, 8, 75, 70, kind="callejon", line_jitter=10, angle_jitter=5, wobble_m=7)
     bajos_o = [(-1100, 450), (-505, 450), (-480, 700), (-468, 1070), (-1100, 1070)]
     grid("bajos", bajos_o, -9, 70, 65, kind="callejon", line_jitter=12, angle_jitter=7, wobble_m=8)
-    outline(bajos_o, [0, 3], "calle", "bajos")
+    outline(bajos_o, [0, 3, 4], "calle", "bajos")
     # Aeropuerto civil: acceso y bucle de la terminal.
     add([(1800, 430), (2380, 430), (2420, 470), (2380, 510), (2380, 590), (1840, 590), (1840, 470), (1800, 430)], "avenida", "aeropuerto")
     add([(2380, 430), (2600, 430), (2700, 380)], "calle", "aeropuerto", keep_ends=True)  # hangares
@@ -388,7 +391,7 @@ def build_arterials() -> None:
     add([(-380, 1047), (100, 1046), (620, 1043), (720, 1110), (1300, 1115)], "avenida", "paseo")
     add([(-410, 885), (100, 880), (620, 875), (1000, 870), (1400, 880)], "avenida", "milla")
     # Gran Vía: del casco viejo al norte, a la autovía y a la puerta de la base.
-    add([rp(270), (-30, -430), (-30, -590), (-10, -650), GATE], "avenida", "granvia")
+    add([rp(276), (0, -430), (0, -590), GATE], "avenida", "granvia")
     # Avenida del Aeropuerto (este).
     add([rp(355), (700, 345), (1000, 335), (1560, 330)], "avenida", "aeropuerto_av")
     # Radiales del casco viejo.
@@ -543,8 +546,12 @@ def build_graph() -> Graph:
     return g
 
 
-def contract_short(g: Graph, min_len: float) -> None:
+def contract_short(g: Graph, min_len: float, junctions_only: bool = False) -> None:
+    """Funde los cruces unidos por tramos de menos de `min_len` metros. Con `junctions_only`,
+    solo si los dos extremos son cruces de verdad (tres calles o más): dos cruces a 20 m no dejan
+    sitio a los pasos de cebra y parecen un error; las curvas no se tocan."""
     parent = list(range(len(g.pos)))
+    adj = g.adjacency()
 
     def find(i: int) -> int:
         while parent[i] != i:
@@ -553,6 +560,8 @@ def contract_short(g: Graph, min_len: float) -> None:
         return i
 
     for (a, b) in list(g.edges):
+        if junctions_only and (len(adj[a]) < 3 or len(adj[b]) < 3):
+            continue
         if dist(g.pos[a], g.pos[b]) < min_len:
             ra, rb = find(a), find(b)
             if ra != rb:
@@ -617,6 +626,184 @@ def remove_bad_edges(g: Graph) -> None:
             bad = True
         if bad:
             del g.edges[key]
+
+
+def seg_seg_dist(a: Vec, b: Vec, c: Vec, d: Vec) -> float:
+    if seg_intersection(a, b, c, d, 0.0) is not None:
+        return 0.0
+    return min(seg_point_dist(a, c, d), seg_point_dist(b, c, d), seg_point_dist(c, a, b), seg_point_dist(d, a, b))
+
+
+def _edge_rank(g: Graph, key: tuple[int, int]) -> tuple[int, float]:
+    """Para decidir qué calle sobra: primero la de menos categoría y, a igualdad, la más corta."""
+    return PRIORITY[g.edges[key]["kind"]], dist(g.pos[key[0]], g.pos[key[1]])
+
+
+def _interior_overlap(g: Graph, k1: tuple[int, int], k2: tuple[int, int], room: float, end: float) -> bool:
+    """¿La parte central de k1 (sin los `end` metros de cada extremo, que tocan cruces) queda a
+    menos de `room` metros de la parte central de k2?"""
+    a, b = g.pos[k1[0]], g.pos[k1[1]]
+    c, d = g.pos[k2[0]], g.pos[k2[1]]
+    l1, l2 = dist(a, b), dist(c, d)
+    if l1 <= 2 * end or l2 <= 2 * end:
+        return False
+    a2, b2 = lerp(a, b, end / l1), lerp(a, b, 1 - end / l1)
+    c2, d2 = lerp(c, d, end / l2), lerp(c, d, 1 - end / l2)
+    return seg_seg_dist(a2, b2, c2, d2) < room
+
+
+def _keeps_connected(g: Graph, key: tuple[int, int]) -> bool:
+    """¿Se puede quitar la arista sin dejar aislado un trozo de la red?"""
+    e = g.edges.pop(key)
+    adj = g.adjacency()
+    g.edges[key] = e
+    seen = {key[0]}
+    stack = [key[0]]
+    while stack:
+        n = stack.pop()
+        if n == key[1]:
+            return True
+        for m in adj[n]:
+            if m not in seen:
+                seen.add(m)
+                stack.append(m)
+    return False
+
+
+def remove_overlaps(g: Graph, gap: float = 2.0) -> int:
+    """Quita una de cada dos calles que se pisan sin cruzarse (las de rejillas vecinas que corren
+    paralelas o casi tocándose): en el juego eran asfalto encima de asfalto sin sentido. Las
+    puntas de cada tramo no cuentan: ahí se juntan las calles de un cruce y es normal."""
+    removed = 0
+    skip: set[tuple[int, int]] = set()
+    while True:
+        cells: dict[tuple[int, int], list[tuple[int, int]]] = defaultdict(list)
+        for key in g.edges:
+            a, b = g.pos[key[0]], g.pos[key[1]]
+            n = max(1, int(dist(a, b) // 40))
+            for s in range(n + 1):
+                p = lerp(a, b, s / n)
+                c = (int(p[0] // 60), int(p[1] // 60))
+                if key not in cells[c]:
+                    cells[c].append(key)
+        found = None
+        seen = set()
+        for keys in cells.values():
+            for i in range(len(keys)):
+                for j in range(i + 1, len(keys)):
+                    k1, k2 = keys[i], keys[j]
+                    if (k1, k2) in seen or set(k1) & set(k2):
+                        continue
+                    seen.add((k1, k2))
+                    e1, e2 = g.edges[k1], g.edges[k2]
+                    room = ROAD_WIDTH[e1["kind"]] / 2 + ROAD_WIDTH[e2["kind"]] / 2 + gap
+                    if _interior_overlap(g, k1, k2, room, 14.0):
+                        loser = k1 if _edge_rank(g, k1) < _edge_rank(g, k2) else k2
+                        if PRIORITY[g.edges[loser]["kind"]] < PRIORITY["avenida"] and loser not in skip:
+                            if _keeps_connected(g, loser):
+                                found = loser
+                                break
+                            skip.add(loser)
+                if found:
+                    break
+            if found:
+                break
+        if found is None:
+            return removed
+        del g.edges[found]
+        removed += 1
+
+
+def remove_acute(g: Graph, min_deg: float = 28.0) -> int:
+    """En los cruces en ángulo muy cerrado (dos calles que salen casi juntas) quita la de menos
+    categoría: las calzadas se montaban una sobre otra muchos metros."""
+    removed = 0
+    changed = True
+    while changed:
+        changed = False
+        adj = g.adjacency()
+        for n, others in adj.items():
+            dirs = []
+            for m in others:
+                v = (g.pos[m][0] - g.pos[n][0], g.pos[m][1] - g.pos[n][1])
+                dirs.append((math.atan2(v[1], v[0]), (min(n, m), max(n, m))))
+            for i in range(len(dirs)):
+                for j in range(i + 1, len(dirs)):
+                    ang = abs((dirs[i][0] - dirs[j][0] + math.pi) % (2 * math.pi) - math.pi)
+                    if ang < math.radians(min_deg):
+                        k1, k2 = dirs[i][1], dirs[j][1]
+                        if k1 in g.edges and k2 in g.edges:
+                            loser = k1 if _edge_rank(g, k1) < _edge_rank(g, k2) else k2
+                            if PRIORITY[g.edges[loser]["kind"]] >= PRIORITY["avenida"]:
+                                continue  # dos avenidas que se juntan: se deja (bifurcación)
+                            if not _keeps_connected(g, loser):
+                                loser = k2 if loser == k1 else k1
+                                if PRIORITY[g.edges[loser]["kind"]] >= PRIORITY["avenida"] or not _keeps_connected(g, loser):
+                                    continue
+                            del g.edges[loser]
+                            removed += 1
+                            changed = True
+                            break
+                if changed:
+                    break
+            if changed:
+                break
+    return removed
+
+
+def connect_dead_ends(g: Graph, reach: float = 55.0) -> int:
+    """Las calles que mueren a pocos metros de otra se alargan hasta ella (una calle que acaba
+    justo antes de una avenida no tiene sentido). Mira hacia delante y, si no, a los lados."""
+    joined = 0
+    adj = g.adjacency()
+    for n in list(adj):
+        if len(adj[n]) != 1 or n in g.keep:
+            continue
+        (m,) = adj[n]
+        key = (min(n, m), max(n, m))
+        if key not in g.edges:
+            continue
+        kind = g.edges[key]["kind"]
+        p, q = g.pos[n], g.pos[m]
+        ln = dist(p, q)
+        if ln < 1.0:
+            continue
+        d = ((p[0] - q[0]) / ln, (p[1] - q[1]) / ln)
+        best = None  # (distancia, punto, arista, t)
+        for other in g.edges:
+            if n in other:
+                continue
+            a, b = g.pos[other[0]], g.pos[other[1]]
+            # hacia delante: rayo desde el final de la calle
+            hit = seg_intersection(p, (p[0] + d[0] * reach, p[1] + d[1] * reach), a, b, 0.0)
+            if hit is not None:
+                t, u = hit
+                pt = lerp(a, b, u)
+                dd = t * reach
+                if best is None or dd < best[0]:
+                    best = (dd, pt, other, u)
+        if best is None:
+            continue
+        dd, pt, other, u = best
+        a, b = g.pos[other[0]], g.pos[other[1]]
+        if dd > reach or any(point_in_poly(lerp(p, pt, t / 6), RIVER_WET) for t in range(7)):
+            continue
+        if any(point_in_poly(lerp(p, pt, 0.5), z) for z in NO_ROADS.values()):
+            continue
+        # se une a un extremo si cae cerca; si no, parte la otra calle en dos
+        if dist(pt, a) < 12.0:
+            target = other[0]
+        elif dist(pt, b) < 12.0:
+            target = other[1]
+        else:
+            e = g.edges.pop(other)
+            g.pos.append(pt)
+            target = len(g.pos) - 1
+            g.add_edge(other[0], target, e["kind"], e["source"], e["bridge_ok"])
+            g.add_edge(target, other[1], e["kind"], e["source"], e["bridge_ok"])
+        g.add_edge(n, target, kind, g.edges[key]["source"], False)
+        joined += 1
+    return joined
 
 
 def drop_random(g: Graph, source: str, chance: float) -> None:
@@ -1129,7 +1316,21 @@ def main() -> None:
     drop_random(g, "bajos", 0.16)
     drop_random(g, "casco", 0.08)
     prune_stubs(g, 40.0)
+    cleaned = remove_overlaps(g)
+    cleaned += remove_acute(g)
+    prune_stubs(g, 40.0)
+    joined = connect_dead_ends(g)
+    remove_bad_edges(g)
+    cleaned += remove_overlaps(g)
+    cleaned += remove_acute(g)
+    prune_stubs(g, 70.0)
+    contract_short(g, 14.0)
+    contract_short(g, 26.0, junctions_only=True)
+    cleaned += remove_acute(g)
+    remove_bad_edges(g)
+    prune_stubs(g, 40.0)
     largest_component(g)
+    print(f"limpieza: {cleaned} tramos quitados por solaparse o cruzarse en ángulo cerrado, {joined} calles alargadas")
     nodes, roads = compact(g)
     pl = Placer(nodes, roads)
     landmarks = place_landmarks(pl)
