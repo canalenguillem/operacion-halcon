@@ -11,6 +11,12 @@ const LIGHTS_IN: Array[String] = ["ensanche", "financiero", "milla", "puerto", "
 const LIGHTS_SPACING: float = 150.0
 ## Holgura mínima entre un poste y cualquier calzada.
 const CLEARANCE: float = 0.6
+## Lado de los trozos en que se reparten las mallas. La distancia de visibilidad se mide desde el
+## centro de cada malla: con una sola malla para toda la isla, las farolas solo aparecían al
+## acercarse al centro de la ciudad.
+const CHUNK: float = 400.0
+## Distancia a partir de la cual no se dibujan.
+const VISIBLE_RANGE: float = 900.0
 
 var map: CityMap
 var terrain: Terrain
@@ -130,15 +136,17 @@ func _wants_lights(n: int) -> bool:
 
 
 func _add(part: String, mesh: Mesh, t: Transform3D, color: Color) -> void:
-	if not _parts.has(part):
-		_parts[part] = {"mesh": mesh, "t": [], "c": []}
-	(_parts[part]["t"] as Array).append(t)
-	(_parts[part]["c"] as Array).append(color)
+	var key: String = "%s|%d|%d" % [part, floori(t.origin.x / CHUNK), floori(t.origin.z / CHUNK)]
+	if not _parts.has(key):
+		_parts[key] = {"part": part, "mesh": mesh, "t": [], "c": []}
+	(_parts[key]["t"] as Array).append(t)
+	(_parts[key]["c"] as Array).append(color)
 
 
 func _flush() -> void:
-	for part: String in _parts:
-		var entry: Dictionary = _parts[part]
+	for key: String in _parts:
+		var entry: Dictionary = _parts[key]
+		var part: String = entry["part"]
 		var ts: Array = entry["t"]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -149,10 +157,11 @@ func _flush() -> void:
 			mm.set_instance_transform(k, ts[k] as Transform3D)
 			mm.set_instance_color(k, (entry["c"] as Array)[k] as Color)
 		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Street_" + part
+		mmi.name = "Street_" + key.replace("|", "_")
 		mmi.multimesh = mm
 		mmi.material_override = Build.glow_mat() if part in ["lamp", "light"] else Build.facade_mat("plain")
-		mmi.visibility_range_end = 900.0  # de lejos no se ven y ahorran dibujo
+		mmi.visibility_range_end = VISIBLE_RANGE  # de lejos no se ven y ahorran dibujo
+		mmi.visibility_range_end_margin = 50.0
 		if part in ["lamp", "light"]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mmi)
