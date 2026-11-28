@@ -249,43 +249,63 @@ func _build_roads() -> void:
 
 ## Barrios con pasos de cebra.
 const CROSSWALK_DISTRICTS: Array[String] = ["casco", "ensanche", "financiero", "milla", "puerto", "poligono", "bajos", "bajos_este"]
+## Largo de un paso de cebra (a lo largo de la calle) y hueco hasta la esquina de la acera.
+const CROSSWALK_LENGTH: float = 3.0
+const CROSSWALK_GAP: float = 1.0
+## Más lejos del cruce que esto (cruces en ángulo muy cerrado) el paso no se entendería: no se pinta.
+const CROSSWALK_MAX_SETBACK: float = 22.0
+
+
+## ¿Lleva paso de cebra la calle `i` a la salida del cruce `node`? Todos los brazos de calle o
+## avenida de un cruce de tres o más calles (sin contar callejones) lo llevan, salvo que no quepa
+## (`setback`: dónde empieza; `room`: metros libres entre los dos cruces de la calle).
+func has_crosswalk(i: int, node: int, setback: float, room: float) -> bool:
+	if not map.road_type[i] in ["calle", "avenida"]:
+		return false
+	if not map.district_at(map.nodes[node]) in CROSSWALK_DISTRICTS:
+		return false
+	var city_arms: int = 0  # los callejones no cuentan: un callejón que asoma no hace un cruce
+	for j: int in map.edges_at(node):
+		if map.road_type[j] in ["calle", "avenida", "autovia"]:
+			city_arms += 1
+	if city_arms < 3:
+		return false
+	return setback <= CROSSWALK_MAX_SETBACK and room >= 2.0 * (CROSSWALK_GAP + CROSSWALK_LENGTH)
 
 
 ## Línea central discontinua y pasos de cebra a la salida de los cruces. Todo empieza donde la
 ## calzada deja de pisar las otras calles del cruce (`CityMap.junction_setback`).
-func _markings(i: int, a: Vector2, b: Vector2, half: float, _ra: float, _rb: float, da: int, db: int) -> void:
+func _markings(i: int, a: Vector2, b: Vector2, half: float, _ra: float, _rb: float, _da: int, _db: int) -> void:
 	var kind: String = map.road_type[i]
 	var length: float = a.distance_to(b)
 	var d: Vector2 = (b - a) / length
 	var sa: float = map.junction_setback(map.road_a[i], i)
 	var sb: float = map.junction_setback(map.road_b[i], i)
-	var start: float = sa + 2.0
-	var end: float = length - sb - 2.0
-	if kind == "callejon" or end - start < 6.0:
-		return
-	var dash: float = 3.0 if kind == "calle" else 4.5
-	var t: float = start
-	while t + dash < end:
-		_quad(a + d * t, a + d * (t + dash), 0.12, Y_MARK, MARK)
-		t += dash * 2.5
-	if kind == "autovia":
-		for s: float in [-1.0, 1.0]:
-			var off: Vector2 = d.orthogonal() * s * (half - 0.6)
-			_quad(a + d * start + off, a + d * end + off, 0.1, Y_MARK, MARK)
-		return
-	# pasos de cebra a la salida de los cruces de más de dos calles, en calles de ciudad con sitio
-	if kind == "muelle" or end - start < 14.0:
-		return
+	var room: float = length - sa - sb
+	var cw_a: bool = has_crosswalk(i, map.road_a[i], sa, room)
+	var cw_b: bool = has_crosswalk(i, map.road_b[i], sb, room)
+	# la línea central empieza tras el paso de cebra (o a 2 m del cruce si no hay)
+	var start: float = sa + (CROSSWALK_GAP + CROSSWALK_LENGTH + 1.0 if cw_a else 2.0)
+	var end: float = length - sb - (CROSSWALK_GAP + CROSSWALK_LENGTH + 1.0 if cw_b else 2.0)
+	if kind != "callejon" and end - start >= 6.0:
+		var dash: float = 3.0 if kind == "calle" else 4.5
+		var t: float = start
+		while t + dash < end:
+			_quad(a + d * t, a + d * (t + dash), 0.12, Y_MARK, MARK)
+			t += dash * 2.5
+		if kind == "autovia":
+			for s: float in [-1.0, 1.0]:
+				var off: Vector2 = d.orthogonal() * s * (half - 0.6)
+				_quad(a + d * start + off, a + d * end + off, 0.1, Y_MARK, MARK)
+	var nrm: Vector2 = d.orthogonal()
 	for side: int in [0, 1]:
-		var node: int = map.road_a[i] if side == 0 else map.road_b[i]
-		if (da if side == 0 else db) < 3 or not map.district_at(map.nodes[node]) in CROSSWALK_DISTRICTS:
+		if not (cw_a if side == 0 else cw_b):
 			continue
-		var base: float = (sa + 1.0) if side == 0 else (length - sb - 4.0)
-		var nrm: Vector2 = d.orthogonal()
+		var base: float = (sa + CROSSWALK_GAP) if side == 0 else (length - sb - CROSSWALK_GAP - CROSSWALK_LENGTH)
 		var stripe: float = -half + 0.8
 		while stripe < half - 0.8:
 			var c: Vector2 = a + d * base + nrm * stripe
-			_quad(c, c + d * 3.0, 0.3, Y_MARK, MARK)
+			_quad(c, c + d * CROSSWALK_LENGTH, 0.3, Y_MARK, MARK)
 			stripe += 1.4
 
 
@@ -323,11 +343,16 @@ static func bridge_spans(a: Vector2, b: Vector2, river: PackedVector2Array, pad:
 	return out
 
 
-## Tablero del puente (sobresale un poco por cada orilla para que no quede escalón).
+## Altura de la cara de arriba del tablero: un poco por debajo de la orilla (que está a 0). Si
+## sobresaliera, aunque fuera 4 cm, el coche chocaría con el canto al subir al puente.
+const DECK_TOP: float = -0.03
+
+
+## Tablero del puente (se mete un poco bajo cada orilla para que no quede escalón).
 func _deck(a: Vector2, b: Vector2, w: float) -> void:
 	var d: Vector2 = b - a
 	var mid: Vector2 = (a + b) / 2.0
-	Build.box(parent, Vector3(w, 1.2, d.length()), Vector3(mid.x, -0.6 + Y_SIDEWALK - 0.01, mid.y), Color(0.6, 0.58, 0.54), true, Vector3(0, atan2(d.x, d.y), 0))
+	Build.box(parent, Vector3(w, 1.2, d.length()), Vector3(mid.x, DECK_TOP - 0.6, mid.y), Color(0.6, 0.58, 0.54), true, Vector3(0, atan2(d.x, d.y), 0))
 
 
 ## Barandillas, solo sobre el agua: así no cortan las calles que llegan a la orilla.

@@ -116,3 +116,11 @@ func test_un_tramo_que_solo_sigue_la_curva_no_tiene_retranqueo() -> void:
 	var pts := PackedVector2Array([Vector2(0, 0), Vector2(50, 0), Vector2(90, 20)])
 	var m2: CityMap = CityMap.from_graph(pts, PackedInt32Array([0, 1]), PackedInt32Array([1, 2]), PackedStringArray(["calle", "calle"]))
 	assert_eq(m2.junction_setback(1, 0), 0.0)
+
+
+func test_un_leve_quiebro_en_un_cruce_no_aleja_el_paso_de_cebra() -> void:
+	# la calle 0→1 sigue casi recta en 1→2 (quiebro de 12°) y en 1 sale otra calle en ángulo recto
+	var pts := PackedVector2Array([Vector2(-100, 0), Vector2(0, 0), Vector2(cos(deg_to_rad(12.0)), -sin(deg_to_rad(12.0))) * 100.0, Vector2(0, 100)])
+	var m: CityMap = CityMap.from_graph(pts, PackedInt32Array([0, 1, 1]), PackedInt32Array([1, 2, 3]), PackedStringArray(["calle", "calle", "calle"]))
+	assert_lt(m.junction_setback(1, 0), 12.0)
+	assert_lt(m.junction_setback(1, 1), 12.0)

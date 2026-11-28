@@ -298,7 +298,13 @@ func junction_setback(n: int, i: int) -> float:
 		if s < 0.17 and c < 0.0:
 			continue  # la misma calle que sigue recta al otro lado
 		var hj: float = width(j) / 2.0 + sidewalk
-		best = maxf(best, 40.0 if s < 0.17 else (hj + hi * absf(c)) / s)
+		if c <= 0.0:
+			# en ángulo abierto (más de 90°) las calzadas solo se tocan en el propio cruce:
+			# basta con salir de la otra calle y su acera (si no, una calle que sigue casi recta
+			# con un leve quiebro pedía 40 m)
+			best = maxf(best, hj)
+		else:
+			best = maxf(best, 40.0 if s < 0.17 else (hj + hi * c) / s)
 	return minf(best, 40.0)
 
 
