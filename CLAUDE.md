@@ -33,6 +33,9 @@ godot --path . -- --menu | --pause | --controls | --options | --map   # abrir di
 godot --path . -- --shot=/ruta/captura.png              # se combina con los anteriores: captura a los 2,5 s y sale
 godot --path . -- --fps                                 # imprime fps y llamadas de dibujo cada segundo
 godot --path . -- --hour=22 --cine=250,500,700,220      # hora del día y vista aérea girando (x,z,radio,altura)
+godot --headless --path . -s res://tools/road_audit.gd  # obstáculos y postes sobre las calzadas
+godot --headless --fixed-fps 60 --path . -s res://tools/drive_tour.gd -- --from=0 --to=600   # conduce el coche por cada calle y anota choques, atascos y saltos
+python tools/map/layout.py                              # regenera el mapa (data/map/city.json) y los planos de docs/map/
 ./tools/export.sh                                       # ejecutables de Linux, Windows y macOS en build/ (necesita las plantillas de exportación)
 ./web/deploy.sh                                         # publica la web y las descargas en el servidor de web/.deploy.env (antes: ./tools/export.sh)
 ```
