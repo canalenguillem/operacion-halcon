@@ -76,3 +76,4 @@ Regla: no empezar un hito hasta que el anterior pase `./tools/check.sh` y el hum
 
 ## Por decidir
 - Policía y tráfico en la ciudad, más misiones, armas en el caza, modo online (skill `juego-online`).
+- Rendimiento del mapa si se mete arte más detallado (hoy va sobrado, ~115 fps): partir en trozos con distancia de dibujo la malla de calles (`CityFlat`), los `MultiMesh` de edificios y los árboles, como ya hacen farolas y semáforos (`StreetFurniture`: trozos de 400 m, se dejan de dibujar a 900 m); y, si hace falta, versión de lejos (LOD) de los edificios. Es lo que hace GTA (modelos por trozos, cada uno con su LOD y distancia de dibujo); la carga por sectores no hace falta con una isla de este tamaño.
