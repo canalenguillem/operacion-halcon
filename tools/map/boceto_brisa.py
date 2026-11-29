@@ -1,10 +1,12 @@
-"""Boceto de Puerto Brisa (el diseño acordado del mapa nuevo; solo dibuja docs/map/boceto_brisa.png).
+"""Boceto 6 de Puerto Brisa (el diseño del mapa nuevo; solo dibuja docs/map/boceto_brisa.png).
 
 Uso: python tools/map/boceto_brisa.py
 
-Isla original con una ciudad partida por una ría.
+Isla original con una ciudad partida por una ría. Boceto 6: ronda de autopista que rodea toda la isla
+(con el Puente de la Bocana en la boca de la ría), el centro es moderno (rascacielos, sin casco medieval),
+más puntos de interés y un tercer aeródromo, de tierra y sin vigilancia, en la meseta.
 
-Calles generadas según el tipo de barrio (casco medieval irregular, ensanche en cuadrícula con
+Calles generadas según el tipo de barrio (centro de rascacielos, ensanche en cuadrícula con
 chaflanes, curvas de nivel en las colinas, callejuelas en las chabolas, manzanas grandes en el
 polígono), relieve, autopistas con enlaces y pasos elevados, tren, puentes, zona roja y zona de droga.
 Coordenadas del juego en metros: x hacia el este, z hacia el sur. Solo dibuja una imagen.
@@ -19,13 +21,13 @@ R = random.Random(42)
 
 # ================================================================== geografía
 COAST_KEY = [
-    (-3600, -1250), (-2900, -1950), (-2100, -2250), (-1500, -2150), (-1100, -2000), (-700, -2150),
+    (-3300, -1700), (-2900, -1950), (-2100, -2250), (-1500, -2150), (-1100, -2000), (-700, -2150),
     (0, -2350), (800, -2250), (1500, -2100), (2200, -1950), (2900, -1600), (3400, -1000), (3650, -420),
     # ría: orilla norte hacia dentro y orilla sur hacia fuera
     (3500, -230), (3050, -210), (2600, -200), (2150, -160), (1700, -110), (1350, -70),
     (1350, 70), (1700, 120), (2150, 190), (2600, 240), (3050, 260), (3550, 280),
     (3750, 800), (3550, 1450), (3200, 1950), (2500, 2300), (1500, 2420), (500, 2300), (-500, 2450),
-    (-1500, 2300), (-2400, 1950), (-3200, 1400), (-3850, 600), (-4000, -300),
+    (-1500, 2300), (-2400, 1950), (-3200, 1450), (-4100, 650), (-4250, -300), (-3900, -1300),
 ]
 CALM = set(COAST_KEY[13:25])
 
@@ -63,7 +65,6 @@ RIDGES = [
 ]
 PEAKS = [((-2300, 1500), 380, 500), ((-1300, 1650), 300, 420),  # Peña Negra y El Fraile
          ((2150, -1450), 120, 520),  # colina de Los Altos
-         ((3050, -560), 55, 230),  # colina del castillo
          ((-200, -1100), 70, 1200),  # meseta
          ((500, 1400), 60, 500)]  # Cerro de la Horca (sur)
 
@@ -100,11 +101,11 @@ def circle(c, r, n=30, wob=0.0):
 # tipo de trama: medieval, ensanche, colina, chabolas, poligono, bloques, playa, puerto, pueblo, jardin
 DISTRICTS = [
     # (clave, nombre, descripción, trama, color, polígono, extra)
-    ("casco", "Casco Viejo", "colina amurallada, castillo, catedral, mercado", "medieval", (222, 196, 160),
-     [(2700, -230), (2650, -650), (2900, -900), (3300, -830), (3450, -500), (3420, -240)], {}),
+    ("centro", "Centro", "rascacielos, ayuntamiento, plaza mayor, tiendas", "torres", (190, 198, 220),
+     [(2700, -230), (2650, -650), (2900, -900), (3300, -830), (3450, -500), (3420, -240)], {"ang": 0.12}),
     ("ensanche", "El Ensanche", "cuadrícula con chaflanes, comercios, oficinas", "ensanche", (214, 206, 190),
      [(1500, -150), (1450, -1000), (2650, -1000), (2650, -650), (2700, -220), (2150, -170)], {"ang": 0.12}),
-    ("ribera", "Nueva Ribera", "torres de oficinas junto a la ría", "torres", (190, 198, 220),
+    ("ribera", "Nueva Ribera", "pisos nuevos, parque fluvial y museo junto a la ría", "bloques", (200, 206, 218),
      [(500, -130), (500, -520), (1450, -520), (1450, -110), (900, -60)], {"ang": -0.05}),
     ("sanroque", "San Roque", "barrio obrero de bloques, colegio, polideportivo", "bloques", (208, 200, 188),
      [(400, -540), (500, -1100), (1450, -1100), (1450, -540)], {"ang": 0.3}),
@@ -114,7 +115,7 @@ DISTRICTS = [
      [(2850, -1050), (2950, -1580), (3350, -1050), (3550, -600), (3300, -900)], {"ang": 0.9}),
     ("puerto", "El Puerto", "muelles, contenedores, astilleros, ferris", "puerto", (180, 192, 200),
      [(2600, 260), (3550, 300), (3700, 800), (3200, 950), (2600, 700)], {"ang": 0.05}),
-    ("farol", "Barrio del Farol", "zona roja: clubs, neones, sex shops, pensiones", "medieval", (232, 150, 170),
+    ("farol", "Barrio del Farol", "zona roja: clubs, neones, sex shops, pensiones", "denso", (232, 150, 170),
      [(2000, 210), (2600, 260), (2600, 650), (2100, 650)], {"fine": True}),
     ("sanlazaro", "San Lázaro", "torres de los 70 medio vacías, narcopisos", "bloques", (190, 170, 160),
      [(1400, 650), (1400, 220), (2000, 210), (2100, 650), (1800, 900)], {"ang": -0.4}),
@@ -132,19 +133,26 @@ DISTRICTS = [
 ]
 AIRPORT = [(2550, 1250), (3550, 1500), (3300, 2000), (2300, 1750)]
 AIRPORT_RW = [((2450, 1600), (3400, 1850)), ((2600, 1430), (3450, 1650))]
-BASE = [(-3300, -1100), (-2100, -1100), (-2100, -450), (-3300, -450)]
-BASE_RW = ((-3200, -760), (-2200, -820))
+BASE = [(-3250, -1100), (-2050, -1100), (-2050, -450), (-3250, -450)]
+BASE_RW = ((-3150, -760), (-2150, -820))
+AERODROMO = [(-50, -1500), (950, -1380), (930, -1220), (-70, -1340)]  # tercer aeródromo: tierra, sin valla
+AERODROMO_RW = ((50, -1400), (850, -1300))
 CEMENTERIO = [(800, -1300), (1100, -1300), (1100, -1150), (800, -1150)]
 ESTADIO = (950, -800)
 VERTEDERO = [(-300, 900), (100, 850), (150, 1150), (-250, 1200)]
 
 # ------------------------------------------------------------------ vías principales
 AUTOPISTAS = [  # (nombre, puntos, carriles por sentido)
-    ("AP-1 Autopista del Oeste", [(1100, -800), (300, -850), (-500, -700), (-1300, -600), (-2000, -650), (-2600, -300), (-3100, 100), (-3500, 500)], 3),
+    ("AP-1 Autopista del Oeste", [(1100, -800), (300, -850), (-500, -700), (-1300, -600), (-2000, -650), (-2600, -300), (-3100, 100), (-3500, 400), (-3850, 450)], 3),
     ("A-7 Autovía de la Costa", [(3200, -1250), (2400, -2000), (1400, -2000), (1100, -1500), (1100, -800), (1150, -300),
                                  (1150, 400), (1300, 1000), (1900, 1300), (2450, 1450)], 3),
     ("Ronda Sur", [(1150, 400), (1900, 1000), (2600, 1050), (3300, 900)], 2),
     ("Ronda Norte", [(1100, -1150), (1600, -1050), (2300, -1000), (2850, -1050), (3200, -1250)], 2),
+    ("AP-0 Ronda de la Isla", [(3200, -1250), (2400, -2000), (1400, -2000), (600, -2050), (-200, -1950), (-800, -1600),
+                               (-1500, -1550), (-2100, -1750), (-2800, -1450), (-3550, -1050), (-3950, -400), (-3850, 450),
+                               (-3400, 1000), (-2950, 1500), (-2350, 1800), (-1500, 2050), (-500, 2150), (500, 2050),
+                               (1200, 1750), (1700, 1450), (1900, 1300), (2300, 1100), (2600, 1050), (3300, 900),
+                               (3480, 550), (3480, 300), (3480, -260), (3520, -650), (3350, -1000), (3200, -1250)], 2),
 ]
 AVENIDAS = [
     [(3420, -260), (2700, -230), (2150, -190), (1500, -150), (900, -80), (500, -140)],  # Paseo de la Ría
@@ -160,10 +168,10 @@ CARRETERAS = [
     [(-860, 420), (-1300, 700), (-1800, 800), (-2250, 950), (-2700, 1150), (-3100, 1150), (-3500, 900)],  # a Villalba
     [(-1300, 700), (-1500, 1000), (-1350, 1250), (-1550, 1450), (-1350, 1650), (-1500, 1900), (-1200, 2150)],  # Las Revueltas a Cala Negra
     [(-500, -700), (-500, -1350), (-900, -1700), (-1200, -1850)],  # a Santa Marta y Cala Morena
-    [(-1200, -1850), (-2100, -2050), (-2800, -1600), (-3100, -1150)],
     [(-500, -1350), (300, -1700), (800, -2050)],
     [(-2600, -300), (-2250, 950)],
-    [(1300, 1000), (900, 1400), (200, 1700), (-500, 1950), (-1200, 2150)],  # costa sur
+    [(1300, 1000), (900, 1400), (500, 2050)],  # de La Fundición a la costa sur
+    [(-800, -1600), (-1150, -1800)],  # bajada a Cala Morena
     [(-800, 330), (-1200, 0), (-1600, -150), (-2000, -150), (-2600, -300)],  # norte del embalse
 ]
 TREN = [(1650, -620), (1900, -400), (2000, -170), (2000, 210), (1950, 600), (2100, 1000), (2650, 1500),  # cercanías al aeropuerto
@@ -173,18 +181,18 @@ TUNNELS = [((-2420, 50), (-2420, 600))]
 
 # puntos de interés
 POIS = [
-    (1, "Catedral y Plaza Mayor", 3050, -380, "lm"),
-    (2, "Castillo de San Telmo (mirador)", 3100, -620, "lm"),
-    (3, "Mercado Central", 2850, -330, "vd"),
+    (1, "Torre Brisa (rascacielos, helipuerto)", 3100, -520, "lm"),
+    (2, "Plaza Mayor y Ayuntamiento", 2950, -330, "lm"),
+    (3, "Centro comercial Bahía", 3250, -750, "vd"),
     (4, "Estación Central", 1650, -620, "pt"),
     (5, "Hospital General", 2200, -800, "vd"),
-    (6, "Ayuntamiento", 2450, -450, "lm"),
-    (7, "Torre Ribera (rascacielos)", 1000, -300, "lm"),
+    (6, "Comisaría central", 2450, -450, "vd"),
+    (7, "Museo de la Ribera", 1000, -300, "lm"),
     (8, "Estadio Municipal", 950, -800, "vd"),
-    (9, "Centro comercial", 600, -950, "vd"),
+    (9, "Centro comercial San Roque", 600, -950, "vd"),
     (10, "Universidad", 1900, -1250, "vd"),
     (11, "Mirador de Los Altos", 2150, -1550, "na"),
-    (12, "Paseo y hoteles de Levante", 3150, -1200, "ac"),
+    (12, "Paseo, hoteles y noria de Levante", 3150, -1200, "ac"),
     (13, "Terminal de ferris", 3300, 450, "pt"),
     (14, "Astilleros", 3450, 700, "lm"),
     (15, "Calle de los Neones (clubs)", 2300, 430, "rj"),
@@ -196,33 +204,51 @@ POIS = [
     (21, "Las Marismas (aves, barcas)", 3000, 1300, "na"),
     (22, "Presa y Embalse de la Hoz", -850, 300, "na"),
     (23, "Cañón del río (kayak, puente colgante)", -400, 290, "na"),
-    (24, "Base aérea (caza)", -2700, -780, "mi"),
+    (24, "Base aérea (caza)", -2650, -780, "mi"),
     (25, "Peña Negra: radar y batería", -2300, 1500, "mi"),
     (26, "Las Revueltas: carretera de curvas", -1450, 1300, "ac"),
-    (27, "Cala Negra (playa escondida)", -1200, 2150, "na"),
+    (27, "Cala Negra (playa escondida)", -1200, 2250, "na"),
     (28, "Villalba: plaza e iglesia", -2250, 950, "lm"),
     (29, "Cala Morena: lonja", -1150, -1950, "lm"),
-    (30, "Bodega y viñedos de la meseta", -300, -1100, "vd"),
-    (31, "Faro del Cabo Oeste: batería", -3900, 100, "mi"),
+    (30, "Bodega y viñedos de la meseta", -900, -1000, "vd"),
+    (31, "Faro del Cabo Oeste: batería", -4100, 100, "mi"),
     (32, "Cementerio", 950, -1220, "vd"),
     (33, "Vertedero", -100, 1030, "dr"),
     (34, "Gasolinera y área de servicio", -1300, -600, "vd"),
     (35, "Cárcel en el Islote del Moro", 4080, -1520, "lm"),
-    (36, "Monasterio de Santa Clara", -3000, 1300, "lm"),
-    (37, "Autódromo / karts", -100, -1700, "ac"),
+    (36, "Monasterio de Santa Clara", -3000, 1250, "lm"),
+    (37, "Autódromo / karts", -1100, -1250, "ac"),
     (38, "Puente Nuevo (atirantado)", 1150, 0, "pt"),
+    (39, "Puente de la Bocana (colgante)", 3480, 20, "pt"),
+    (40, "Aeródromo de la Meseta (avionetas)", 450, -1300, "pt"),
+    (41, "Club náutico y puerto deportivo", 3500, -850, "ac"),
+    (42, "Campo de golf de Los Altos", 1700, -1700, "ac"),
+    (43, "Mansión del narco", 2600, -1750, "dr"),
+    (44, "Armería", 1850, -700, "vd"),
+    (45, "Concesionario y taller tuning", 700, 300, "vd"),
+    (46, "Estudios de cine", 1050, 650, "ac"),
+    (47, "Parque de bomberos", 1800, -950, "vd"),
+    (48, "Estación de autobuses", 2350, -280, "pt"),
+    (49, "Antena de TV de El Fraile", -1300, 1650, "lm"),
+    (50, "Cantera", -1750, 1250, "vd"),
+    (51, "Parque eólico de la meseta", 200, -1050, "na"),
+    (52, "Cortijo abandonado (laboratorio)", -2900, 600, "dr"),
+    (53, "Camping y calas del sur", 200, 2250, "na"),
+    (54, "Discoteca de playa", -650, -2050, "ac"),
+    (55, "Rancho de caballos", -1800, -1150, "vd"),
+    (56, "Faro del Norte", 0, -2250, "lm"),
 ]
 GROUP = {
     "lm": ((120, 60, 20), "Monumentos y lugares"), "vd": ((60, 100, 160), "Vida cotidiana"),
     "ac": ((150, 40, 130), "Ocio"), "na": ((40, 120, 60), "Naturaleza"), "pt": ((20, 90, 180), "Transporte"),
     "rj": ((230, 40, 120), "Zona roja"), "dr": ((60, 60, 60), "Droga y marginalidad"), "mi": ((190, 30, 30), "Misión"),
 }
-BATTERIES = [(-3100, -1000), (-2250, -1000), (-2300, -550), (-2300, 1500), (-3900, 100)]
+BATTERIES = [(-3050, -1000), (-2200, -1000), (-2250, -550), (-2300, 1500), (-4100, 100)]
 CAR_ROUTE = [(2950, 1600), (2450, 1450), (1900, 1300), (1300, 1000), (1150, 400), (1150, -300), (1100, -800), (300, -850),
-             (-500, -700), (-1300, -600), (-2000, -650), (-2200, -760)]
+             (-500, -700), (-1300, -600), (-2000, -650), (-2150, -760)]
 
 # ================================================================== dibujo
-X0, X1, Z0, Z1 = -4300.0, 4400.0, -2700.0, 2750.0
+X0, X1, Z0, Z1 = -4550.0, 4400.0, -2700.0, 2750.0
 K = 0.27
 PAD = 30
 LEG = 660
@@ -479,6 +505,9 @@ for key, name, desc, kind, col, poly, extra in DISTRICTS:
         step = 28 if extra.get("fine") else 34
         for a, b in warped_grid(poly, step, step * 0.38, 0.28, ang=0.3, seed=seed):
             ld.line([P(a), P(b)], fill=STREET, width=2)
+    elif kind == "denso":
+        for a, b in warped_grid(poly, 45, 5, 0.15, ang=0.12, seed=seed):
+            ld.line([P(a), P(b)], fill=STREET, width=2)
     elif kind == "chabolas":
         for a, b in warped_grid(poly, 22, 10, 0.4, ang=0.5, seed=seed):
             ld.line([P(a), P(b)], fill=(240, 228, 205, 255), width=1)
@@ -529,10 +558,6 @@ for key, name, desc, kind, col, poly, extra in DISTRICTS:
     img.paste(layer, (0, 0), Image.composite(layer.getchannel("A"), Image.new("L", img.size, 0), m))
 d = ImageDraw.Draw(img, "RGBA")
 
-# murallas del casco y castillo
-d.line([P(p) for p in circle((3080, -560), 330, 26, 0.08) + [circle((3080, -560), 330, 26, 0.08)[0]]], fill=(140, 110, 80), width=4)
-q = P((3100, -620))
-d.ellipse([q[0] - 9, q[1] - 9, q[0] + 9, q[1] + 9], fill=(150, 120, 90), outline=(80, 60, 40), width=2)
 # neones de la zona roja
 for _ in range(60):
     p = (R.uniform(2000, 2600), R.uniform(220, 650))
@@ -552,6 +577,8 @@ for a, b in AIRPORT_RW:
     d.line([P(a), P(b)], fill=(55, 55, 60), width=10)
 d.polygon([P(p) for p in BASE], fill=(150, 160, 128), outline=(190, 30, 30), width=3)
 d.line([P(BASE_RW[0]), P(BASE_RW[1])], fill=(55, 55, 60), width=10)
+d.polygon([P(p) for p in AERODROMO], fill=(196, 180, 140), outline=(130, 110, 80))
+d.line([P(AERODROMO_RW[0]), P(AERODROMO_RW[1])], fill=(150, 120, 80), width=7)
 d.polygon([P(p) for p in CEMENTERIO], fill=(150, 165, 140), outline=(90, 100, 85))
 d.polygon([P(p) for p in VERTEDERO], fill=(150, 135, 110), outline=(100, 90, 70))
 q = P(ESTADIO)
@@ -590,7 +617,8 @@ for name, line, lanes in AUTOPISTAS:
     d.line(pp, fill=(70, 50, 30), width=w + 8, joint="curve")
     d.line(pp, fill=(240, 150, 50), width=w + 2, joint="curve")
     d.line(pp, fill=(250, 235, 200), width=1)  # mediana
-INTERCHANGES = [(1100, -800), (1150, 400), (1100, -1150), (-500, -700), (-2600, -300), (1900, 1300), (3200, -1250)]
+INTERCHANGES = [(1100, -800), (1150, 400), (1100, -1150), (-500, -700), (-2600, -300), (1900, 1300), (3200, -1250),
+                (1400, -2000), (-3850, 450), (2600, 1050)]
 for c in INTERCHANGES:  # trébol esquemático
     q = P(c)
     for dx, dz in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
@@ -619,7 +647,7 @@ for name, line, lanes in AUTOPISTAS:
                         d.line([q[0] + nx * s * 9 - dx / L * 8, q[1] + nz * s * 9 - dz / L * 8,
                                 q[0] + nx * s * 9 + dx / L * 8, q[1] + nz * s * 9 + dz / L * 8], fill=(255, 255, 255), width=3)
 # puentes sobre la ría (dibujados encima)
-for (a, b), col in ((((1150, -150), (1150, 160)), (255, 255, 255)), (((2000, -170), (2000, 210)), (90, 90, 90)), (((2600, -210), (2600, 260)), (170, 140, 100))):
+for (a, b), col in ((((3480, -260), (3480, 300)), (200, 60, 40)), (((1150, -150), (1150, 160)), (255, 255, 255)), (((2000, -170), (2000, 210)), (90, 90, 90)), (((2600, -210), (2600, 260)), (170, 140, 100))):
     d.line([P(a), P(b)], fill=col, width=4)
 q = P((1150, 0))
 for s in (-1, 1):  # tirantes del puente nuevo
@@ -678,7 +706,7 @@ def big_label(txt, p, ang_deg, size, col):
     img.paste(tile, (int(q[0] - tile.width / 2), int(q[1] - tile.height / 2)), tile)
 
 
-LABEL_AT = {"casco": (3000, -760), "ensanche": (2000, -560), "ribera": (900, -380), "sanroque": (900, -1000),
+LABEL_AT = {"centro": (3000, -800), "ensanche": (2000, -560), "ribera": (900, -380), "sanroque": (900, -1000),
             "altos": (2050, -1750), "levante": (3250, -1200), "puerto": (3150, 620), "farol": (2300, 330),
             "sanlazaro": (1700, 330), "canas": (2050, 1080), "fundicion": (800, 850), "villalba": (-2250, 700),
             "morena": (-1150, -1780), "santamarta": (-500, -1550)}
@@ -692,7 +720,7 @@ big_label("LAS MARISMAS", (2900, 1900), 0, 18, (40, 60, 40, 200))
 big_label("MAR MEDITERRÁNEO", (-500, 2600), 0, 26, (255, 255, 255, 150))
 label("Embalse de la Hoz", (-1500, 280), 14, (20, 40, 80))
 for name, line, lanes in AUTOPISTAS:
-    m = smooth(line)[len(smooth(line)) // 2]
+    m = smooth(line)[len(smooth(line)) // (6 if name.startswith("AP-0") else 2)]
     label(name.split(" ")[0], m, 13, (255, 255, 255), (150, 80, 20))
 
 fp = font(13, True)
@@ -711,11 +739,13 @@ d.text((P(sb)[0], P(sb)[1] - 22), "1 km", font=font(15, True), fill=(255, 255, 2
 area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(COAST, COAST[1:] + COAST[:1]))) / 2e6
 lx = W + 20
 d.rectangle([W, 0, W + LEG, H], fill=(246, 243, 236))
-d.text((lx, 18), "Boceto 5: Puerto Brisa", font=font(30, True), fill=(30, 30, 30))
+d.text((lx, 18), "Boceto 6: Puerto Brisa", font=font(30, True), fill=(30, 30, 30))
 y = 58
-for line in ("Ciudad partida por una ría, barrios unidos por puentes;",
+xs, zs = [p[0] for p in COAST], [p[1] for p in COAST]
+for line in ("Ciudad moderna partida por una ría, barrios unidos por puentes;",
              "valle con embalse en un cañón, sierra, meseta de viñas.",
-             f"Tierra ≈ {area:.0f} km² (hoy ≈ 12) · 7,7 × 4,8 km."):
+             "La AP-0 rodea toda la isla; tres pistas: aeropuerto, base y meseta.",
+             f"Tierra ≈ {area:.0f} km² · {(max(xs) - min(xs)) / 1000:.1f} × {(max(zs) - min(zs)) / 1000:.1f} km.".replace(".", ",", 2)):
     d.text((lx, y), line, font=font(15), fill=(50, 50, 50))
     y += 20
 y += 8
@@ -745,7 +775,7 @@ for k, (g, (col, txt)) in enumerate(GROUP.items()):
     d.ellipse([cx, cy + 2, cx + 13, cy + 15], fill=col)
     d.text((cx + 20, cy), txt, font=font(12), fill=(40, 40, 40))
 y += 4 * 18 + 8
-for col, w, txt in (((240, 150, 50), 9, "Autopista / autovía (2-3 carriles por sentido) con enlaces"),
+for col, w, txt in (((240, 150, 50), 9, "Autopista (2-3 carriles por sentido) con enlaces; AP-0 rodea la isla"),
                     ((255, 236, 160), 6, "Avenida (Paseo de la Ría, Diagonal, puentes)"),
                     ((250, 246, 232), 4, "Carretera (Las Revueltas, costa, meseta)")):
     d.line([lx, y + 9, lx + 40, y + 9], fill=(70, 50, 30), width=w + 3)
@@ -769,6 +799,10 @@ d.text((lx + 50, y), "Misión en coche: aeropuerto → A-7 → AP-1 → base (�
 y += 19
 d.line([lx, y + 9, lx + 40, y + 9], fill=(210, 20, 40), width=5)
 d.text((lx + 50, y), "Misión en caza: base → sierra → Isla de los Cuervos", font=font(12), fill=(40, 40, 40))
+y += 19
+d.rectangle([lx, y + 3, lx + 40, y + 15], fill=(196, 180, 140), outline=(130, 110, 80))
+d.line([lx + 4, y + 9, lx + 36, y + 9], fill=(150, 120, 80), width=4)
+d.text((lx + 50, y), "Aeródromo de la Meseta: pista de tierra, sin valla ni soldados", font=font(12), fill=(40, 40, 40))
 
 img.save(OUT)
 print(OUT, img.size, f"area {area:.1f}", "coche", round(sum(math.dist(a, b) for a, b in zip(CAR_ROUTE, CAR_ROUTE[1:]))))
