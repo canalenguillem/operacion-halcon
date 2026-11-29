@@ -21,6 +21,7 @@ const MAP_HIGHWAY: Color = Color(0.95, 0.66, 0.26)
 const MAP_DISTRICT: Dictionary = {
 	"casco_antiguo": Color(0.42, 0.36, 0.3),
 	"bloques": Color(0.34, 0.34, 0.33),
+	"ensanche": Color(0.36, 0.35, 0.33),
 	"rascacielos": Color(0.3, 0.33, 0.4),
 	"ocio": Color(0.42, 0.28, 0.38),
 	"chabolas": Color(0.36, 0.3, 0.24),

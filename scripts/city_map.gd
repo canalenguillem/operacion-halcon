@@ -64,6 +64,8 @@ var c_levels: PackedInt32Array = PackedInt32Array()
 var c_var: PackedInt32Array = PackedInt32Array()
 ## Edificios singulares: {id, kind, pos: Vector2, yaw, w, d}.
 var landmarks: Array[Dictionary] = []
+## Rotondas y plazas redondas de los pueblos: {center: Vector2, radius: float, plaza: bool}.
+var roundabouts: Array[Dictionary] = []
 
 var _cells: Dictionary = {}
 ## Calles que salen de cada cruce.
@@ -134,6 +136,9 @@ func _read(d: Dictionary) -> void:
 	for l: Variant in (d.get("lakes", []) as Array):
 		var ld: Dictionary = l as Dictionary
 		lakes.append({"id": str(ld["id"]), "poly": _poly(ld["poly"]), "level": float(ld["level"]), "dam": _poly(ld["dam"])})
+	for r: Variant in (d.get("roundabouts", []) as Array):
+		var rd: Dictionary = r as Dictionary
+		roundabouts.append({"center": _vec(rd["center"]), "radius": float(rd["radius"]), "plaza": bool(rd.get("plaza", false))})
 	if d.has("relief"):
 		var rd: Dictionary = d["relief"] as Dictionary
 		relief_origin = _vec(rd["origin"])
@@ -331,6 +336,20 @@ func paved_height(p: Vector2, pad: float) -> float:
 				if p.distance_to(q) < width(i) / 2.0 + sidewalk + pad:
 					best = minf(best, road_y(i, q))
 	return best
+
+
+## Altura de la calzada de una rotonda (la media de su anillo) o NAN si no hay calles en él.
+func roundabout_y(rb: Dictionary) -> float:
+	var c: Vector2 = rb["center"]
+	var r: float = rb["radius"]
+	var sum: float = 0.0
+	var n: int = 0
+	for k: int in 12:
+		var h: float = paved_height(c + Vector2.from_angle(TAU * k / 12.0) * r, 0.0)
+		if h < INF:
+			sum += h
+			n += 1
+	return sum / n if n > 0 else NAN
 
 
 func building_count() -> int:

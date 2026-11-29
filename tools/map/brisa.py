@@ -6,8 +6,9 @@ Fase 1 (M9): la geografía (costa con la ría, río, embalse, marismas e islotes
 (rejilla de alturas que lee `Terrain`: sierra, lomas y barrancos en el campo, ciudad en suave pendiente
 hacia la ría), las vías principales con su altura (pendiente máxima según el tipo de vía), la AP-0 que
 rodea la isla y los datos de la misión. Boceto 6 (docs/map/boceto_brisa.png).
-Vista previa de las fases 2 y 5: rejillas de calles por barrio y edificios a lo largo de ellas
-(con `layout.py`); se rehará con la trama propia de cada barrio.
+Fase 2: la trama de cada barrio (rejillas giradas, ensanche con manzanas en chaflán, colina en curvas
+de nivel, callejuelas, pueblos alrededor de su plaza, urbanizaciones frente a la playa), rotondas y
+paseo marítimo; edificios a lo largo de las calles (con `layout.py`; la fase 5 los afina).
 
 Coordenadas del juego en metros: x hacia el este, z hacia el sur (el norte es -z).
 Reutiliza el grafo y la limpieza de calles de `layout.py`.
@@ -157,7 +158,7 @@ RIDGES = [  # (polilínea, altura, anchura de la campana)
 ]
 PEAKS = [  # (centro, altura, radio)
     ((-2300, 1450), 370.0, 450.0), ((-700, 1550), 290.0, 380.0),  # Peña Negra y El Fraile
-    ((2150, -1450), 115.0, 520.0),  # colina de Los Altos
+    ((2150, -1450), 85.0, 640.0),  # colina de Los Altos (suave: sus calles suben en curvas)
     ((-200, -1100), 70.0, 1200.0),  # la meseta
     ((500, 1450), 55.0, 480.0),  # Cerro de la Horca
 ]
@@ -177,7 +178,7 @@ def circle(c: Vec, r: float, n: int = 30, wob: float = 0.0) -> list[Vec]:
 DISTRICTS = [  # id, nombre, estilo (paleta de suelo y de edificios), rótulo, polígono
     {"id": "centro", "name": "Centro", "style": "rascacielos", "label": (3000, -800),
      "poly": [(2700, -230), (2650, -650), (2900, -900), (3300, -830), (3450, -500), (3420, -240)]},
-    {"id": "ensanche", "name": "El Ensanche", "style": "bloques", "label": (2000, -560),
+    {"id": "ensanche", "name": "El Ensanche", "style": "ensanche", "label": (2000, -560),
      "poly": [(1500, -150), (1450, -1000), (2650, -1000), (2650, -650), (2700, -220), (2150, -170)]},
     {"id": "ribera", "name": "Nueva Ribera", "style": "bloques", "label": (900, -380),
      "poly": [(500, -130), (500, -520), (1450, -520), (1450, -110), (900, -60)]},
@@ -305,7 +306,7 @@ CARRETERAS = [
     [(-500, -1350), (300, -1700), (800, -2050)],
     [(-2700, -170), (-2750, 250), (-2550, 700), (-2250, 950)],
     [(-900, 470), (-1250, 50), (-1650, -150), (-2050, -170), (-2400, -300)],  # norte del embalse
-    [ring_point(FARO), FARO],  # al faro
+    [ring_point(FARO), L.lerp(ring_point(FARO), FARO, 0.75)],  # al faro (acaba antes de la batería)
     [(150, -1440), (120, -1640)],  # al aeródromo de la meseta
     [(620, 1820), (950, 2150)],  # a la Urbanización Playa Dorada
     [(550, -1940), (560, -2140)],  # a la Urbanización Mar Azul
@@ -665,12 +666,12 @@ def grade_nodes(g: L.Graph, grid: list[list[float]]) -> dict[int, float]:
     return y
 
 
-# ================================================================== vista previa de calles y edificios
-# Rejilla de calles de cada barrio (ángulo en grados, separación x, separación z, opciones de layout.grid).
-# Es una aproximación para ver la ciudad: la fase 2 hará la trama propia de cada barrio.
-PREVIEW_GRIDS = {
+# ================================================================== calles de los barrios (fase 2)
+# Rejilla de cada barrio: (ángulo en grados, separación entre calles de una familia y de la otra,
+# opciones de layout.grid). Los pueblos y Los Altos tienen su propia trama (más abajo).
+DISTRICT_GRIDS = {
     "centro": (8, 85, 85, {"avenue_every": 3}),
-    "ensanche": (7, 110, 110, {"avenue_every": 4}),
+    "ensanche": (7, 113, 113, {"avenue_every": 4}),
     "ribera": (-3, 100, 90, {}),
     "sanroque": (17, 130, 110, {}),
     "levante": (50, 110, 80, {}),
@@ -679,39 +680,175 @@ PREVIEW_GRIDS = {
     "sanlazaro": (-23, 130, 120, {}),
     "canas": (25, 60, 55, {"kind": "callejon", "line_jitter": 12, "angle_jitter": 7, "wobble_m": 8}),
     "fundicion": (5, 170, 150, {}),
-    "villalba": (12, 65, 60, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
-    "morena": (-20, 60, 55, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
-    "santamarta": (30, 60, 55, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
 }
 for _uid, _name, _a, _b, _d0, _d1 in URBANIZATIONS:  # calles paralelas a la playa
-    PREVIEW_GRIDS[_uid] = (math.degrees(math.atan2(_b[1] - _a[1], _b[0] - _a[0])), 75, 110, {})
+    DISTRICT_GRIDS[_uid] = (math.degrees(math.atan2(_b[1] - _a[1], _b[0] - _a[0])), 75, 110, {})
+# Pueblos: plaza en el centro, calles que salen de ella y una ronda torcida. (id, centro de la plaza, calles)
+TOWNS = [("villalba", (-2250, 820), 7), ("morena", (-1150, -1850), 5), ("santamarta", (-500, -1350), 6)]
+TOWN_PLAZA_R = 20.0
 HILL_CENTER: Vec = (2150.0, -1450.0)  # Los Altos: calles en curva de nivel (layout.build_hill)
+# Rotondas: (centro, radio). En los cruces grandes de avenidas y a la entrada de los pueblos.
+ROUNDABOUTS: list[tuple[Vec, float]] = [
+    ((2650, -250), 30.0),  # Diagonal, Paseo de la Ría y Puente Viejo
+    ((1450, -1000), 28.0),  # arranque de la Diagonal
+    ((2300, -1000), 28.0),  # Ronda Norte y avenida de Los Altos
+    ((2600, 700), 28.0),  # avenida del Puerto
+    ((-900, 470), 26.0),  # carretera del valle y a Villalba
+    ((-1300, 700), 26.0),  # Las Revueltas
+]
+# Paseo marítimo de Levante: avenida por detrás de la playa.
+PASEO_LEVANTE = coast_inset((2950, -1580), (3380, -1050), 85.0, 2, 2)
+ENSANCHE_BLOCK = {"street_margin": 13.0, "chamfer": 12.0, "depth": 15.0, "height": (17.0, 26.0)}
 L.BUILDING_STYLES["pueblo"] = ((7, 12), (8, 12), (5, 9), 0.5, 0.5, "casa")
 L.BUILDING_STYLES["adosados"] = ((6.0, 7.5), (10, 12), (6.5, 7.5), 3.0, 0.0, "adosado")  # en hilera, con jardín delante
 L.ROAD_WIDTH["carretera"] = ROAD_WIDTH["carretera"]
 
 
-def build_preview_streets() -> None:
+def _arterial_samples() -> list[Vec]:
+    pts: list[Vec] = []
+    for ctrl, *_rest in AUTOPISTAS:
+        pts += resample(catmull(ctrl), 20.0)
+    for ctrl, *_rest in AVENIDAS:
+        pts += resample(catmull(ctrl), 20.0)
+    for ctrl in CARRETERAS:
+        pts += resample(catmull(ctrl), 20.0)
+    return pts + PASEO_LEVANTE
+
+
+def free_edges(poly: list[Vec], gap: float = 45.0) -> list[int]:
+    """Lados del barrio por los que no pasa ya una vía principal (ahí el borde no se traza como calle:
+    saldría una calle pegada a la avenida, en tiras)."""
+    global _ARTERIAL
+    if not _ARTERIAL:
+        _ARTERIAL = _arterial_samples()
+    out = []
+    n = len(poly)
+    for i in range(n):
+        a, b = poly[i], poly[(i + 1) % n]
+        probes = [L.lerp(a, b, t / 4) for t in range(1, 4)]
+        if not any(min(L.dist(q, r) for r in _ARTERIAL) < gap for q in probes):
+            out.append(i)
+    return out
+
+
+_ARTERIAL: list[Vec] = []
+
+
+def ring_points(c: Vec, r: float) -> list[Vec]:
+    """Anillo cerrado con tramos de unos 13 m (más cortos, la limpieza del grafo los fundiría)."""
+    n = max(8, int(2 * math.pi * r / 13.0))
+    return [L.polar(c, 360.0 * k / n, r) for k in range(n + 1)]
+
+
+def town_streets(tid: str, c: Vec, poly: list[Vec], n: int) -> None:
+    """Pueblo: plaza redonda, calles que salen de ella hasta el borde (con quiebros) y una ronda."""
+    L.add(ring_points(c, TOWN_PLAZA_R), "calle", tid)
+    ring = []
+    a0 = L.rng.uniform(0, 360)
+    for k in range(n):
+        ang = a0 + k * 360.0 / n + L.rng.uniform(-12, 12)
+        pts = [L.polar(c, ang, TOWN_PLAZA_R)]
+        r = TOWN_PLAZA_R
+        while L.point_in_poly(L.polar(c, ang, r + 15), poly) and r < 600:
+            r += 15
+        r += 18
+        for t in (0.35, 0.6, 0.8, 1.0):
+            pts.append(L.polar(c, ang + L.rng.uniform(-6, 6), TOWN_PLAZA_R + (r - TOWN_PLAZA_R) * t))
+        L.add(pts, "calle", tid)
+        ring.append(L.polar(c, ang, TOWN_PLAZA_R + (r - TOWN_PLAZA_R) * 0.55))
+    L.add(L.wobble(L.subdivide(ring + ring[:1], 40), 6), "calle", tid)
+    L.outline(poly, free_edges(poly), "callejon", tid)
+
+
+def build_district_streets() -> None:
     L.OLD_TOWN_CENTER = (1e7, 1e7)  # layout.grid evita la Ronda del casco viejo del mapa anterior
+    towns = {t[0]: t for t in TOWNS}
     for d in DISTRICTS:
-        if d["id"] not in PREVIEW_GRIDS:
-            continue
-        ang, sx, sz, kw = PREVIEW_GRIDS[d["id"]]
-        L.grid(d["id"], d["poly"], ang, sx, sz, **kw)
-        L.outline(d["poly"], list(range(len(d["poly"]))), "calle", d["id"])
+        if d["id"] in towns:
+            _tid, c, n = towns[d["id"]]
+            town_streets(d["id"], c, d["poly"], n)
+        elif d["id"] in DISTRICT_GRIDS:
+            ang, sx, sz, kw = DISTRICT_GRIDS[d["id"]]
+            L.grid(d["id"], d["poly"], ang, sx, sz, **kw)
+            L.outline(d["poly"], free_edges(d["poly"]), "calle", d["id"])
     L.HILL_CENTER = HILL_CENTER
     L.build_hill()
+    L.add(PASEO_LEVANTE, "avenida", "paseo_levante")
+    for c, r in ROUNDABOUTS:
+        L.add(ring_points(c, r), "avenida", "rotonda")
 
 
-def place_preview_buildings(nodes, roads) -> list[list]:
+def open_roundabouts(g: L.Graph) -> int:
+    """Quita los tramos que cruzan por dentro de cada rotonda y de cada plaza de pueblo."""
+    rings = ROUNDABOUTS + [(c, TOWN_PLAZA_R) for _t, c, _n in TOWNS]
+    removed = 0
+    for key in list(g.edges):
+        a, b = g.pos[key[0]], g.pos[key[1]]
+        mid = L.lerp(a, b, 0.5)
+        if any(L.dist(mid, c) < r - 3.0 for c, r in rings):
+            del g.edges[key]
+            removed += 1
+    return removed
+
+
+def ensanche_buildings(pl) -> list[list]:
+    """Manzanas del ensanche: edificios en todo el perímetro con las esquinas en chaflán y patio
+    dentro. Las manzanas salen de la misma rejilla que sus calles."""
+    d = next(dd for dd in DISTRICTS if dd["id"] == "ensanche")
+    ang, sx, sz, _kw = DISTRICT_GRIDS["ensanche"]
+    a = math.radians(ang)
+    d0 = (math.cos(a), math.sin(a))
+    n0 = (-d0[1], d0[0])  # normal de la primera familia de calles
+    n1 = (-d0[0], -d0[1])  # normal de la segunda
+    m, ch, dep = ENSANCHE_BLOCK["street_margin"], ENSANCHE_BLOCK["chamfer"], ENSANCHE_BLOCK["depth"]
+    side = sx - 2 * m
+    out = []
+    projs0 = [q[0] * n0[0] + q[1] * n0[1] for q in d["poly"]]
+    projs1 = [q[0] * n1[0] + q[1] * n1[1] for q in d["poly"]]
+    for k in range(math.floor(min(projs0) / sx), math.ceil(max(projs0) / sx)):
+        for j in range(math.floor(min(projs1) / sz), math.ceil(max(projs1) / sz)):
+            cu, cv = (k + 0.5) * sx, (j + 0.5) * sz
+            c = (n0[0] * cu + n1[0] * cv, n0[1] * cu + n1[1] * cv)
+            if not L.point_in_poly(c, d["poly"]):
+                continue
+            h = round(L.rng.uniform(*ENSANCHE_BLOCK["height"]), 1)
+            var = L.rng.randrange(100)
+            pieces = []
+            # cuatro fachadas: (dirección hacia la calle, dirección a lo largo de la fachada)
+            for out_dir, along in ((n0, n1), ((-n0[0], -n0[1]), n1), (n1, n0), ((-n1[0], -n1[1]), n0)):
+                off = side / 2 - dep / 2
+                cc = (c[0] + out_dir[0] * off, c[1] + out_dir[1] * off)
+                pieces.append((cc, along, side - 2 * ch, out_dir))
+            # chaflanes: a 45°, en cada esquina
+            for s0 in (1, -1):
+                for s1 in (1, -1):
+                    o = ((n0[0] * s0 + n1[0] * s1) / math.sqrt(2), (n0[1] * s0 + n1[1] * s1) / math.sqrt(2))
+                    along = (-o[1], o[0])
+                    off = (side / 2 - ch / 2) * math.sqrt(2) - dep / 2
+                    cc = (c[0] + o[0] * off, c[1] + o[1] * off)
+                    pieces.append((cc, along, ch * math.sqrt(2) + 2.0, o))
+            # se comprueban todas contra calles y otros edificios antes de ocupar ninguna: entre
+            # ellas se tocan en las esquinas a propósito (la manzana es un solo bloque)
+            ok = [(cc, along, w, face, L.rect_corners(cc, along, w, dep)) for cc, along, w, face in pieces]
+            ok = [o for o in ok if pl.free(o[4])]
+            for cc, along, w, face, corners in ok:
+                pl.take(corners)
+                yaw = math.atan2(-face[0], -face[1])
+                out.append([round(cc[0], 1), round(cc[1], 1), round(yaw, 3), round(w, 1), dep, h, "bloque", var])
+    return out
+
+
+def place_district_buildings(nodes, roads) -> list[list]:
     L.DISTRICTS = [{"id": d["id"], "style": d["style"], "poly": d["poly"]} for d in DISTRICTS]
-    L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"], **{f"playa{i}": b for i, b in enumerate(BEACHES)})
+    L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"], **{f"playa{i}": b for i, b in enumerate(BEACHES)},
+                      **{f"rotonda{i}": [L.polar(c, a, r - 4) for a in range(0, 360, 30)]
+                         for i, (c, r) in enumerate(ROUNDABOUTS)})
     L.BEACH = []  # las playas van en NO_ROADS
     L.RIVER = RIVER
     L.RIVER_WIDTH = RIVER_WIDTH
     L.FINANCIAL_CORE = (3080.0, -560.0)
     pl = L.Placer(nodes, roads)
-    return L.place_buildings(pl) + L.infill_slums(pl, 3000)
+    return ensanche_buildings(pl) + L.place_buildings(pl) + L.infill_slums(pl, 3000)
 
 
 # ================================================================== plano
@@ -802,10 +939,10 @@ def main() -> None:
         add_road(ctrl, "avenida", source, True, bridge)
     for ctrl in CARRETERAS:
         add_road(ctrl, "carretera", "carretera", True, False)
-    build_preview_streets()
+    build_district_streets()
     g = L.build_graph()
     L.contract_short(g, 10.0)
-    removed = clean_edges(g)
+    removed = clean_edges(g) + open_roundabouts(g)
     L.prune_stubs(g, 40.0)
     removed += L.remove_overlaps(g) + L.remove_acute(g)
     L.prune_stubs(g, 40.0)
@@ -818,7 +955,7 @@ def main() -> None:
     used = sorted({i for key in g.edges for i in key})
     nodes, roads = L.compact(g)
     print("edificios…")
-    buildings = place_preview_buildings(nodes, roads)
+    buildings = place_district_buildings(nodes, roads)
     ys = [round(node_y[i], 2) for i in used]
     cut = max(abs(node_y[i] - sample(grid, g.pos[i])) for i in used if L.point_in_poly(g.pos[i], COAST))
     data = {
@@ -849,6 +986,8 @@ def main() -> None:
         "landmarks": [],
         "buildings_format": ["x", "z", "yaw", "ancho", "fondo", "alto", "tipo", "variante"],
         "buildings": buildings,
+        "roundabouts": [{"center": [float(c[0]), float(c[1])], "radius": r} for c, r in ROUNDABOUTS]
+        + [{"center": [float(c[0]), float(c[1])], "radius": TOWN_PLAZA_R, "plaza": True} for _t, c, _n in TOWNS],
         "containers_format": ["x", "z", "yaw", "pisos", "variante"],
         "containers": [],
     }

@@ -19,9 +19,17 @@ const BRIDGE_PAD: float = 14.0
 const ASPHALT: Color = Color(0.11, 0.11, 0.12)
 const SIDEWALK_COLOR: Color = Color(0.47, 0.46, 0.44)
 const MARK: Color = Color(0.92, 0.92, 0.88)
+## Mediana de las autovías, isletas de las rotondas y suelo de las plazas.
+const MEDIAN: Color = Color(0.55, 0.54, 0.5)
+const ISLAND_GRASS: Color = Color(0.3, 0.5, 0.22)
+const PLAZA_STONE: Color = Color(0.72, 0.66, 0.56)
+## Media calzada de una calle y de una avenida (las rotondas son avenidas; las plazas, calles).
+const ROAD_HALF_CALLE: float = 5.5
+const ROAD_HALF_AVENIDA: float = 9.0
 const DISTRICT_GROUND: Dictionary = {
 	"casco_antiguo": Color(0.6, 0.53, 0.45),
 	"bloques": Color(0.52, 0.52, 0.5),
+	"ensanche": Color(0.55, 0.53, 0.5),
 	"rascacielos": Color(0.5, 0.52, 0.56),
 	"ocio": Color(0.56, 0.52, 0.53),
 	"chabolas": Color(0.44, 0.39, 0.33),
@@ -41,6 +49,8 @@ var terrain: Terrain
 var _flat: SurfaceTool
 ## Las capas que se dibujan van a la altura de la calzada `_road` (no del terreno): calles y cruces.
 var _on_road: bool = false
+## Si no es NAN, las capas van a esta altura fija (isletas de las rotondas).
+var _fixed_y: float = NAN
 ## Tramos sobre el agua del puente que se está dibujando: ahí las capas no siguen el relieve.
 var _level_spans: Array[PackedVector2Array] = []
 var _level: bool = false
@@ -64,6 +74,7 @@ func build(ground_material: Material) -> void:
 	_flat.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_build_district_ground()
 	_build_roads()
+	_build_roundabouts()
 	_build_airport()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
@@ -214,6 +225,8 @@ func _poly_on_land(poly: PackedVector2Array, y: float, color: Color) -> void:
 
 ## Altura de una capa plana en `p`: el relieve más su desplazamiento (en los puentes, la calzada).
 func _y(p: Vector2, offset: float) -> float:
+	if not is_nan(_fixed_y):
+		return _fixed_y + offset
 	if _on_road:
 		return map.road_y(_road, p) + offset
 	if _level:
@@ -273,6 +286,8 @@ func _build_roads() -> void:
 		_markings(i, a, b, half, node_half[map.road_a[i]], node_half[map.road_b[i]], degree[map.road_a[i]], degree[map.road_b[i]])
 		_level = false
 	for n: int in map.nodes.size():
+		if degree[n] == 0 or _straight_through(n):
+			continue  # en mitad de una calle recta no hace falta (en cuesta asomaría por encima)
 		if degree[n] > 0:
 			_road = map.edges_at(n)[0]  # el disco del cruce, a la altura del cruce
 			_disc(map.nodes[n], node_half[n] + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR)
@@ -320,16 +335,24 @@ func _markings(i: int, a: Vector2, b: Vector2, half: float, _ra: float, _rb: flo
 	# la línea central empieza tras el paso de cebra (o a 2 m del cruce si no hay)
 	var start: float = sa + (CROSSWALK_GAP + CROSSWALK_LENGTH + 1.0 if cw_a else 2.0)
 	var end: float = length - sb - (CROSSWALK_GAP + CROSSWALK_LENGTH + 1.0 if cw_b else 2.0)
-	if kind != "callejon" and end - start >= 6.0:
-		var dash: float = 3.0 if kind == "calle" else 4.5
-		var t: float = start
-		while t + dash < end:
-			_quad(a + d * t, a + d * (t + dash), 0.12, Y_MARK, MARK)
-			t += dash * 2.5
-		if kind == "autovia":
+	# carriles según el tipo de vía: calle, un carril por sentido (línea discontinua); avenida, dos por
+	# sentido con línea continua doble en el centro; autovía, dos por sentido con mediana y arcenes
+	var across: Vector2 = d.orthogonal()
+	if kind == "calle" and end - start >= 6.0:
+		_dashes(a, d, start, end, Vector2.ZERO, 3.0)
+	elif kind in ["avenida", "carretera"] and end - start >= 6.0:
+		if kind == "carretera":
+			_dashes(a, d, start, end, Vector2.ZERO, 4.5)
+		else:
 			for s: float in [-1.0, 1.0]:
-				var off: Vector2 = d.orthogonal() * s * (half - 0.6)
-				_quad(a + d * start + off, a + d * end + off, 0.1, Y_MARK, MARK)
+				_quad(a + d * start + across * s * 0.25, a + d * end + across * s * 0.25, 0.1, Y_MARK, MARK)
+				_dashes(a, d, start, end, across * s * half / 2.0, 4.5)
+	elif kind == "autovia" and end - start >= 6.0:
+		_quad(a + d * start, a + d * end, 0.7, Y_MARK, MEDIAN)
+		for s: float in [-1.0, 1.0]:
+			_dashes(a, d, start, end, across * s * half / 2.0, 4.5)
+			_quad(a + d * start + across * s * (half - 0.6), a + d * end + across * s * (half - 0.6), 0.1, Y_MARK, MARK)
+			_quad(a + d * start + across * s * 1.0, a + d * end + across * s * 1.0, 0.1, Y_MARK, MARK)
 	var nrm: Vector2 = d.orthogonal()
 	for side: int in [0, 1]:
 		if not (cw_a if side == 0 else cw_b):
@@ -340,6 +363,45 @@ func _markings(i: int, a: Vector2, b: Vector2, half: float, _ra: float, _rb: flo
 			var c: Vector2 = a + d * base + nrm * stripe
 			_quad(c, c + d * CROSSWALK_LENGTH, 0.3, Y_MARK, MARK)
 			stripe += 1.4
+
+
+## ¿El cruce `n` solo une dos tramos de la misma calle casi en línea recta?
+func _straight_through(n: int) -> bool:
+	var e: PackedInt32Array = map.edges_at(n)
+	if e.size() != 2:
+		return false
+	return map.dir_from(n, e[0]).dot(map.dir_from(n, e[1])) < -0.97
+
+
+## Línea discontinua a lo largo de la calle, desplazada `off` del eje.
+func _dashes(a: Vector2, d: Vector2, start: float, end: float, off: Vector2, dash: float) -> void:
+	var t: float = start
+	while t + dash < end:
+		_quad(a + d * t + off, a + d * (t + dash) + off, 0.12, Y_MARK, MARK)
+		t += dash * 2.5
+
+
+## Isletas de las rotondas (césped con bordillo) y plazas de los pueblos (empedrado con fuente).
+func _build_roundabouts() -> void:
+	for rb: Dictionary in map.roundabouts:
+		var c: Vector2 = rb["center"]
+		var plaza: bool = rb["plaza"]
+		var inner: float = float(rb["radius"]) - (ROAD_HALF_CALLE if plaza else ROAD_HALF_AVENIDA) - 0.6
+		if inner < 3.0:
+			continue
+		var y: float = map.roundabout_y(rb)
+		if is_nan(y):
+			continue
+		_fixed_y = y
+		_disc(c, inner, Y_SIDEWALK + 0.12, SIDEWALK_COLOR)
+		_disc(c, inner - 1.0, Y_SIDEWALK + 0.14, PLAZA_STONE if plaza else ISLAND_GRASS)
+		_fixed_y = NAN
+		if plaza:
+			Build.cyl(parent, 3.2, 0.7, Vector3(c.x, y + 0.35, c.y), Color(0.75, 0.73, 0.68))
+			Build.cyl(parent, 2.7, 0.2, Vector3(c.x, y + 0.72, c.y), Color(0.3, 0.55, 0.7))
+			Build.cyl(parent, 0.35, 2.4, Vector3(c.x, y + 1.6, c.y), Color(0.75, 0.73, 0.68))
+		else:
+			Build.cyl(parent, 1.2, 3.0, Vector3(c.x, y + 1.5, c.y), Color(0.62, 0.6, 0.56))
 
 
 # ---------------------------------------------------------------- puentes

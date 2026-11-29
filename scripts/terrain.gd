@@ -89,7 +89,25 @@ func build() -> void:
 			paved[k] = 1 if is_land and _is_paved(Vector2(x, z)) else 0
 			if paved[k] == 1:  # bajo las calles, a la altura de la más baja (no asoma por ninguna)
 				heights[k] = minf(heights[k], map.paved_height(Vector2(x, z), 0.5))
+	_flatten_roundabouts()
 	_smooth(SMOOTH_PASSES)
+
+
+## Dentro de las rotondas y las plazas el suelo queda a la altura de su anillo (si no, asoma por
+## encima de la isleta).
+func _flatten_roundabouts() -> void:
+	for rb: Dictionary in map.roundabouts:
+		var y: float = map.roundabout_y(rb)
+		if is_nan(y):
+			continue
+		var c: Vector2 = rb["center"]
+		var r: float = rb["radius"]
+		for row: int in range(maxi(0, floori((c.y - r - origin.y) / CELL)), mini(rows, ceili((c.y + r - origin.y) / CELL) + 1)):
+			for col: int in range(maxi(0, floori((c.x - r - origin.x) / CELL)), mini(cols, ceili((c.x + r - origin.x) / CELL) + 1)):
+				var k: int = row * cols + col
+				if land[k] == 1 and Vector2(origin.x + col * CELL, origin.y + row * CELL).distance_to(c) < r:
+					heights[k] = minf(heights[k], y)
+					paved[k] = 1
 
 
 ## Promedia cada vértice de tierra con sus vecinos: quita los escalones que quedan donde
