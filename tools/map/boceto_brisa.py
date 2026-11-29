@@ -57,16 +57,7 @@ DAM = ((-830, 200), (-860, 420))
 MARSH = [(2150, 1150), (2900, 1050), (3500, 1300), (3350, 1800), (2700, 2050), (2100, 1700)]
 ISLOTE = densify([(3900, -1500), (4100, -1650), (4250, -1500), (4050, -1380)], 30, 10)
 
-# ------------------------------------------------------------------ relieve
-RIDGES = [
-    ([(-3600, 900), (-3000, 1350), (-2300, 1600), (-1500, 1750), (-700, 1850)], 300, 520),  # Sierra de Peñas Negras
-    ([(-3400, -900), (-2800, -1500), (-2000, -1750)], 140, 450),  # lomas del noroeste
-    ([(-1000, -150), (-1600, -300), (-2300, -200), (-2700, 300)], 170, 380),  # cerros del cañón
-]
-PEAKS = [((-2300, 1500), 380, 500), ((-1300, 1650), 300, 420),  # Peña Negra y El Fraile
-         ((2150, -1450), 120, 520),  # colina de Los Altos
-         ((-200, -1100), 70, 1200),  # meseta
-         ((500, 1400), 60, 500)]  # Cerro de la Horca (sur)
+# ------------------------------------------------------------------ relieve: el del juego (ver height)
 
 
 def seg_dist(p, a, b):
@@ -80,16 +71,32 @@ def polyline_dist(p, line):
     return min(seg_dist(p, a, b) for a, b in zip(line, line[1:]))
 
 
+def _load_relief():
+    """La rejilla de alturas del juego (data/map/city.json, la genera brisa.py)."""
+    import base64
+    import json
+    import struct
+    rel = json.loads((OUT.parents[2] / "data" / "map" / "city.json").read_text(encoding="utf-8"))["relief"]
+    vals = struct.unpack(f"<{rel['cols'] * rel['rows']}h", base64.b64decode(rel["data"]))
+    return rel, vals
+
+
+RELIEF, RELIEF_VALS = _load_relief()
+
+
 def height(p):
-    h = 0.0
-    for line, hh, w in RIDGES:
-        h = max(h, hh * math.exp(-(polyline_dist(p, line) / w) ** 2))
-    for c, hh, r in PEAKS:
-        h = max(h, hh * math.exp(-(math.dist(p, c) / r) ** 2))
-    # el valle del río y la ría quedan bajos
-    v = polyline_dist(p, RIVER + [(3600, 0)])
-    h *= min(1.0, 0.25 + v / 500)
-    return h
+    """Altura del terreno del juego en un punto (0 en el agua)."""
+    rel = RELIEF
+    fx = (p[0] - rel["origin"][0]) / rel["cell"]
+    fz = (p[1] - rel["origin"][1]) / rel["cell"]
+    c = max(0, min(rel["cols"] - 2, int(fx)))
+    r = max(0, min(rel["rows"] - 2, int(fz)))
+    u, v = max(0.0, min(1.0, fx - c)), max(0.0, min(1.0, fz - r))
+    cols = rel["cols"]
+    g = RELIEF_VALS
+    a = g[r * cols + c] + (g[r * cols + c + 1] - g[r * cols + c]) * u
+    b = g[(r + 1) * cols + c] + (g[(r + 1) * cols + c + 1] - g[(r + 1) * cols + c]) * u
+    return max(0.0, (a + (b - a) * v) * rel["scale"])
 
 
 # ================================================================== barrios y calles
@@ -125,7 +132,7 @@ DISTRICTS = [
      [(400, 300), (1350, 150), (1400, 650), (1500, 900), (1600, 1250), (700, 1150), (350, 800)], {"ang": 0.08}),
     # pueblos
     ("villalba", "Villalba de la Sierra", "pueblo de montaña: plaza, iglesia, bar", "pueblo", (225, 200, 165),
-     circle((-2250, 950), 300, wob=0.15), {}),
+     circle((-2250, 820), 260, wob=0.15), {}),
     ("morena", "Cala Morena", "pueblo pesquero, lonja, chiringuito", "pueblo", (225, 205, 175),
      [(-1500, -1950), (-1100, -1900), (-800, -2000), (-900, -1700), (-1400, -1650)], {}),
     ("santamarta", "Santa Marta", "aldea de la meseta, bodega", "pueblo", (225, 205, 175),

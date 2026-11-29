@@ -46,7 +46,7 @@ func test_hay_puentes_sobre_el_rio() -> void:
 
 func test_el_rio_no_es_tierra_y_la_isla_si() -> void:
 	assert_false(m.on_land(m.river_line[2]))
-	assert_true(m.on_land(m.poi("catedral")), "casco viejo")
+	assert_true(m.on_land(m.poi("torre")), "centro")
 	assert_false(m.on_land(m.island_bounds().position - Vector2(50, 50)), "mar")
 	assert_false(m.on_land(Vector2(2200, 15)), "ría")
 
@@ -57,7 +57,7 @@ func test_cada_lugar_conocido_esta_en_tierra() -> void:
 
 
 func test_barrio_de_un_punto() -> void:
-	assert_eq(m.district_at(m.poi("catedral")), "casco")
+	assert_eq(m.district_at(m.poi("torre")), "centro")
 	assert_eq(m.district_at(m.poi("neones")), "farol")
 	assert_eq(m.district_at(m.poi("bodega")), "")
 

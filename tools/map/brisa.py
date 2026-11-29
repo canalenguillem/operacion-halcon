@@ -3,9 +3,11 @@
 Uso: python tools/map/brisa.py
 
 Fase 1 (M9): la geografía (costa con la ría, río, embalse, marismas e islotes), el relieve
-(rejilla de alturas que lee `Terrain`), las vías principales con su altura (pendiente máxima según
-el tipo de vía) y los datos de la misión. Las calles de los barrios y los edificios llegan en las
-fases siguientes.
+(rejilla de alturas que lee `Terrain`: sierra, lomas y barrancos en el campo, ciudad en suave pendiente
+hacia la ría), las vías principales con su altura (pendiente máxima según el tipo de vía), la AP-0 que
+rodea la isla y los datos de la misión. Boceto 6 (docs/map/boceto_brisa.png).
+Vista previa de las fases 2 y 5: rejillas de calles por barrio y edificios a lo largo de ellas
+(con `layout.py`); se rehará con la trama propia de cada barrio.
 
 Coordenadas del juego en metros: x hacia el este, z hacia el sur (el norte es -z).
 Reutiliza el grafo y la limpieza de calles de `layout.py`.
@@ -39,13 +41,13 @@ SIDEWALK = 3.0
 # ================================================================== geografía
 
 COAST_KEY: list[Vec] = [
-    (-3600, -1250), (-2900, -1950), (-2100, -2250), (-1500, -2150), (-1100, -2000), (-700, -2150),
+    (-3300, -1700), (-2900, -1950), (-2100, -2250), (-1500, -2150), (-1100, -2000), (-700, -2150),
     (0, -2350), (800, -2250), (1500, -2100), (2200, -1950), (2900, -1600), (3400, -1000), (3650, -420),
     # la ría: orilla norte hacia dentro y orilla sur hacia fuera
     (3500, -230), (3050, -210), (2600, -200), (2150, -160), (1700, -110), (1350, -70),
     (1350, 70), (1700, 120), (2150, 190), (2600, 240), (3050, 260), (3550, 280),
     (3750, 800), (3550, 1450), (3200, 1950), (2500, 2300), (1500, 2420), (500, 2300), (-500, 2450),
-    (-1500, 2300), (-2400, 1950), (-3200, 1400), (-3850, 600), (-4000, -300),
+    (-1500, 2300), (-2400, 1950), (-3200, 1450), (-4100, 650), (-4250, -300), (-3900, -1300),
 ]
 CALM = set(COAST_KEY[13:25])  # la ría queda lisa (muelles y paseos)
 
@@ -68,6 +70,41 @@ def densify_coast(pts: list[Vec], step: float, amp: float, calm: set | None = No
 
 
 COAST = densify_coast(COAST_KEY, 60.0, 55.0, CALM)
+
+
+def coast_inset(near_a: Vec, near_b: Vec, d: float, every: int = 3, soften: int = 3) -> list[Vec]:
+    """Polilínea a `d` metros tierra adentro de la costa, desde el punto de costa más cercano a
+    `near_a` hasta el más cercano a `near_b` (en el orden de COAST). Suaviza las ondas cortas de la
+    costa para que una carretera la siga sin eses."""
+    n = len(COAST)
+    ia = min(range(n), key=lambda i: L.dist(COAST[i], near_a))
+    ib = min(range(n), key=lambda i: L.dist(COAST[i], near_b))
+    idx = [(ia + k) % n for k in range((ib - ia) % n + 1)]
+    pts = []
+    for i in idx:
+        a, b = COAST[(i - 2) % n], COAST[(i + 2) % n]
+        ln = L.dist(a, b)
+        nx, nz = -(b[1] - a[1]) / ln, (b[0] - a[0]) / ln
+        p = COAST[i]
+        q = (p[0] + nx * d, p[1] + nz * d)
+        if not L.point_in_poly(q, COAST):
+            q = (p[0] - nx * d, p[1] - nz * d)
+        pts.append(q)
+    out = []
+    for k in range(len(pts)):
+        win = pts[max(0, k - soften):k + soften + 1]
+        out.append((round(sum(q[0] for q in win) / len(win), 1), round(sum(q[1] for q in win) / len(win), 1)))
+    return out[::every] + ([out[-1]] if (len(out) - 1) % every else [])
+
+
+# Tramo sur y oeste de la AP-0: sigue la costa a distancia fija (carretera de acantilado).
+RING_COAST = coast_inset((-200, 2400), (-2150, -2250), 150.0)
+FARO: Vec = coast_inset((-4250, -300), (-4250, -300), 45.0, 1, 0)[0]
+
+
+def ring_point(p: Vec) -> Vec:
+    """Punto del tramo costero de la AP-0 más cercano a `p` (para que otra vía acabe en ella)."""
+    return min(RING_COAST, key=lambda q: L.dist(q, p))
 # Río: de la presa del embalse a la cabecera de la ría (agua al nivel del mar, en un cañón).
 RIVER: list[Vec] = [(-830, 310), (-500, 330), (-100, 250), (400, 200), (900, 60), (1350, 0)]
 RIVER_WIDTH = 30.0
@@ -83,20 +120,20 @@ ISLETS = [{"id": "aerodromo", "center": [DEST[0], DEST[1]], "radius": 480.0},
 
 # ------------------------------------------------------------------ relieve (parámetros)
 RIDGES = [  # (polilínea, altura, anchura de la campana)
-    ([(-3500, 800), (-2900, 1250), (-2300, 1450), (-1500, 1500), (-700, 1550)], 290.0, 430.0),  # Sierra de Peñas Negras
+    ([(-3050, 1150), (-2900, 1250), (-2300, 1450), (-1500, 1500), (-700, 1550)], 290.0, 430.0),  # Sierra de Peñas Negras
     ([(-3500, -1350), (-2900, -1850), (-2100, -2050)], 130.0, 300.0),  # lomas del noroeste
     ([(-1000, -150), (-1600, -330), (-2300, -230), (-2700, 250)], 150.0, 360.0),  # cerros del cañón
 ]
 PEAKS = [  # (centro, altura, radio)
     ((-2300, 1450), 370.0, 450.0), ((-700, 1550), 290.0, 380.0),  # Peña Negra y El Fraile
     ((2150, -1450), 115.0, 520.0),  # colina de Los Altos
-    ((3050, -560), 45.0, 230.0),  # colina del castillo
     ((-200, -1100), 70.0, 1200.0),  # la meseta
     ((500, 1450), 55.0, 480.0),  # Cerro de la Horca
 ]
 RIA_AXIS: list[Vec] = RIVER + [(2150, 15), (3000, 25), (3700, 30)]
 # Collados por donde las carreteras cruzan la sierra y los cerros: (centro, cuánto baja, radio).
-SADDLES = [((-1480, 1450), 0.8, 420.0), ((-2800, 250), 0.75, 380.0), ((-2550, -60), 0.6, 300.0)]
+SADDLES = [((-1480, 1450), 0.8, 420.0), ((-2800, 250), 0.75, 380.0), ((-2550, -60), 0.6, 300.0),
+           ((-2150, -480), 0.7, 380.0)]  # el último: paso de la AP-1 por los cerros del cañón
 
 # ================================================================== barrios, zonas y misión
 
@@ -107,11 +144,11 @@ def circle(c: Vec, r: float, n: int = 30, wob: float = 0.0) -> list[Vec]:
 
 
 DISTRICTS = [  # id, nombre, estilo (paleta de suelo y de edificios), rótulo, polígono
-    {"id": "casco", "name": "Casco Viejo", "style": "casco_antiguo", "label": (3000, -760),
+    {"id": "centro", "name": "Centro", "style": "rascacielos", "label": (3000, -800),
      "poly": [(2700, -230), (2650, -650), (2900, -900), (3300, -830), (3450, -500), (3420, -240)]},
     {"id": "ensanche", "name": "El Ensanche", "style": "bloques", "label": (2000, -560),
      "poly": [(1500, -150), (1450, -1000), (2650, -1000), (2650, -650), (2700, -220), (2150, -170)]},
-    {"id": "ribera", "name": "Nueva Ribera", "style": "rascacielos", "label": (900, -380),
+    {"id": "ribera", "name": "Nueva Ribera", "style": "bloques", "label": (900, -380),
      "poly": [(500, -130), (500, -520), (1450, -520), (1450, -110), (900, -60)]},
     {"id": "sanroque", "name": "San Roque", "style": "bloques", "label": (900, -1000),
      "poly": [(400, -540), (500, -1100), (1450, -1100), (1450, -540)]},
@@ -129,15 +166,16 @@ DISTRICTS = [  # id, nombre, estilo (paleta de suelo y de edificios), rótulo, p
      "poly": [(1500, 900), (1800, 900), (2100, 650), (2600, 700), (2400, 1100), (2150, 1150), (1650, 1250)]},
     {"id": "fundicion", "name": "La Fundición", "style": "naves", "label": (800, 850),
      "poly": [(400, 300), (1350, 150), (1400, 650), (1500, 900), (1600, 1250), (700, 1150), (350, 800)]},
-    {"id": "villalba", "name": "Villalba de la Sierra", "style": "pueblo", "label": (-2250, 700),
-     "poly": circle((-2250, 950), 300, wob=0.15)},
+    {"id": "villalba", "name": "Villalba de la Sierra", "style": "pueblo", "label": (-2250, 580),
+     "poly": circle((-2250, 820), 260, wob=0.15)},
     {"id": "morena", "name": "Cala Morena", "style": "pueblo", "label": (-1150, -1780),
      "poly": [(-1500, -1950), (-1100, -1900), (-800, -2000), (-900, -1700), (-1400, -1650)]},
     {"id": "santamarta", "name": "Santa Marta", "style": "pueblo", "label": (-500, -1550),
      "poly": circle((-500, -1350), 170, wob=0.2)},
 ]
-# Barrios llanos: el relieve se suaviza mucho dentro (no así en el casco ni en Los Altos).
-FLAT_DISTRICTS = {"ensanche", "ribera", "sanroque", "puerto", "farol", "sanlazaro", "canas", "fundicion", "levante"}
+# Barrios urbanos: el terreno se suaviza en una pendiente suave hacia la ría (no en Los Altos, que es una colina).
+CITY_DISTRICTS = {"centro", "ensanche", "ribera", "sanroque", "farol", "sanlazaro", "canas", "fundicion", "levante"}
+DOCK_LEVEL = 2.0  # el puerto, llano y a ras de muelle
 
 # Aeropuerto (pista este-oeste junto a las marismas) y base aérea en la llanura del oeste.
 RUNWAY = [(2150, 1800), (3200, 1800), (3200, 1850), (2150, 1850)]
@@ -151,7 +189,11 @@ BASE_CENTER: Vec = (-2700.0, -780.0)  # la base mide 700 × 600 m y su puerta es
 BASE = [(BASE_CENTER[0] - 350, BASE_CENTER[1] - 300), (BASE_CENTER[0] + 350, BASE_CENTER[1] - 300),
         (BASE_CENTER[0] + 350, BASE_CENTER[1] + 300), (BASE_CENTER[0] - 350, BASE_CENTER[1] + 300)]
 GATE: Vec = (BASE_CENTER[0], BASE_CENTER[1] + 300)
-ROUTE_SAMS: list[Vec] = [(-2300, 1500), (-3880, 120)]  # Peña Negra y el faro del Cabo Oeste
+ROUTE_SAMS: list[Vec] = [(-2300, 1500), FARO]  # Peña Negra y el faro del Cabo Oeste
+# Aeródromo de la Meseta: pista de tierra sin valla ni soldados (el sitio fácil para coger una avioneta).
+AIRFIELD = {"runway": [(50, -1425), (850, -1325), (850, -1295), (50, -1395)],
+            "apron": [(380, -1320), (560, -1300), (560, -1250), (380, -1270)]}
+AIRFIELD_ZONE = [(-20, -1470), (920, -1350), (900, -1210), (-40, -1330)]
 CEMENTERIO = [(800, -1300), (1100, -1300), (1100, -1150), (800, -1150)]
 ESTADIO = [(880, -860), (1030, -860), (1030, -740), (880, -740)]
 VERTEDERO = [(-300, 900), (100, 850), (150, 1150), (-250, 1200)]
@@ -159,18 +201,21 @@ GOLF = [(2350, -1950), (2800, -1700), (2650, -1500), (2300, -1700)]
 BEACH = [(2950, -1580), (3150, -1450), (3400, -1050), (3330, -1000), (3080, -1400), (2900, -1530)]
 
 ZONES = {"aeropuerto": [(2100, 1440), (3250, 1440), (3250, 1900), (2100, 1900)], "base_aerea": BASE,
+         "aerodromo": AIRFIELD_ZONE,
          "marismas": MARSH, "cementerio": CEMENTERIO, "estadio": ESTADIO, "vertedero": VERTEDERO, "golf": GOLF}
 
 # Terreno aplanado: (polígono, altura, metros de transición).
-PADS = [(ZONES["aeropuerto"], 0.0, 260.0), (BASE, 0.0, 320.0), (MARSH, 0.3, 120.0)]
+PADS: list = [(ZONES["aeropuerto"], 0.0, 260.0), (BASE, 0.0, 320.0), (MARSH, 0.3, 120.0),
+              (AIRFIELD_ZONE, None, 180.0),
+              (DISTRICTS[11]["poly"], None, 220.0)]  # Villalba, en un rellano de la ladera  # None: a la altura natural del terreno en su centro
 
 POIS = [
-    ("catedral", "Catedral y Plaza Mayor", (3050, -380)), ("castillo", "Castillo de San Telmo", (3100, -620)),
-    ("mercado", "Mercado Central", (2850, -330)), ("estacion", "Estación Central", (1650, -620)),
-    ("hospital", "Hospital General", (2200, -800)), ("ayuntamiento", "Ayuntamiento", (2450, -450)),
-    ("torre", "Torre Ribera", (1000, -300)), ("estadio", "Estadio Municipal", (955, -800)),
+    ("plaza_mayor", "Plaza Mayor y Ayuntamiento", (2950, -330)), ("torre", "Torre Brisa (rascacielos)", (3100, -520)),
+    ("bahia", "Centro comercial Bahía", (3250, -750)), ("estacion", "Estación Central", (1650, -620)),
+    ("hospital", "Hospital General", (2200, -800)), ("comisaria", "Comisaría central", (2450, -450)),
+    ("museo", "Museo de la Ribera", (1000, -300)), ("estadio", "Estadio Municipal", (955, -800)),
     ("centro_comercial", "Centro comercial", (600, -950)), ("universidad", "Universidad", (1900, -1250)),
-    ("mirador", "Mirador de Los Altos", (2150, -1550)), ("levante", "Playa de Levante", (3150, -1250)),
+    ("mirador", "Mirador de Los Altos", (2150, -1550)), ("levante", "Playa de Levante", (3050, -1300)),
     ("ferris", "Terminal de ferris", (3300, 450)), ("astilleros", "Astilleros", (3450, 700)),
     ("neones", "Calle de los Neones", (2300, 430)), ("san_lazaro", "Torres de San Lázaro", (1700, 500)),
     ("canas", "Las Cañas", (2100, 950)), ("desguace", "Desguace", (1100, 1000)),
@@ -180,19 +225,32 @@ POIS = [
     ("pena_negra", "Peña Negra", (-2300, 1500)), ("revueltas", "Las Revueltas", (-1450, 1300)),
     ("cala_negra", "Cala Negra", (-1200, 2150)), ("villalba", "Villalba de la Sierra", (-2250, 950)),
     ("cala_morena", "Cala Morena", (-1150, -1950)), ("bodega", "Bodega de la meseta", (-300, -1100)),
-    ("faro_oeste", "Faro del Cabo Oeste", (-3880, 120)), ("cementerio", "Cementerio", (950, -1220)),
+    ("faro_oeste", "Faro del Cabo Oeste", FARO), ("cementerio", "Cementerio", (950, -1220)),
     ("vertedero", "Vertedero", (-100, 1030)), ("gasolinera", "Gasolinera", (-1300, -600)),
     ("carcel", "Cárcel del Islote del Moro", (4080, -1520)), ("monasterio", "Monasterio de Santa Clara", (-2700, 620)),
-    ("karts", "Circuito de karts", (-100, -1700)), ("puente_nuevo", "Puente Nuevo", (1150, 0)),
+    ("karts", "Circuito de karts", (-1100, -1250)), ("puente_nuevo", "Puente Nuevo", (1150, 0)),
+    ("bocana", "Puente de la Bocana", (3480, 360)), ("aerodromo", "Aeródromo de la Meseta", (450, -1240)),
+    ("club_nautico", "Club náutico", (3330, -900)), ("golf", "Campo de golf", (2550, -1720)),
+    ("mansion", "Mansión del narco", (2700, -1450)), ("armeria", "Armería", (1850, -700)),
+    ("concesionario", "Concesionario y taller", (800, 420)), ("cine", "Estudios de cine", (1050, 650)),
+    ("bomberos", "Parque de bomberos", (1800, -950)), ("autobuses", "Estación de autobuses", (2350, -330)),
+    ("antena", "Antena de TV de El Fraile", (-700, 1550)), ("cantera", "Cantera", (-1750, 1250)),
+    ("eolico", "Parque eólico", (200, -1050)), ("cortijo", "Cortijo abandonado", (-2950, 650)),
+    ("camping", "Camping del sur", (150, 2230)), ("discoteca", "Discoteca de playa", (-650, -2040)),
+    ("rancho", "Rancho de caballos", (-1800, -1150)), ("faro_norte", "Faro del Norte", (0, -2240)),
 ]
 
 # ================================================================== vías principales (fase 1)
 # (puntos de control, tipo, origen, extremos que se conservan, puede cruzar el agua)
 AUTOPISTAS = [
-    ([(1100, -800), (300, -850), (-500, -700), (-1300, -600), (-2000, -560), (-2400, -300), (-2700, -170), (-3100, 100)], "autovia", "ap1", False),
+    ([(1100, -800), (300, -850), (-500, -700), (-1300, -600), (-2000, -560), (-2400, -300), (-2700, -170), (-3100, 100),
+      (-3550, 200), ring_point((-4100, 230))], "autovia", "ap1", False),
     ([(3200, -1250), (2750, -1580), (2200, -1780), (1550, -1800), (1150, -1450), (1100, -800), (1150, -300),
       (1150, 400), (1300, 1000), (1900, 1300), (2450, 1440), (2650, 1440)], "autovia", "a7", True),
-    ([(1150, 400), (1900, 1000), (2600, 1050), (3300, 900)], "avenida", "ronda_sur", False),
+    ([(1150, 400), (1900, 1000), (2600, 1050), (3300, 900)], "autovia", "ronda_sur", False),
+    # AP-0 Ronda de la Isla: con la A-7 y la Ronda Sur cierra el anillo alrededor de toda la isla
+    ([(1550, -1800), (900, -1990), (200, -2010), (-500, -1820), (-1000, -1580), (-1550, -1780)] + RING_COAST[::-1] + [(400, 2100), (900, 1700), (1300, 1000)], "autovia", "ap0", False),
+    ([(3300, 900), (3480, 600), (3480, 300), (3480, -290), (3440, -620), (3330, -950), (3200, -1250)], "autovia", "ap0", True),
     ([(1100, -1150), (1600, -1050), (2300, -1000), (2850, -1050), (3200, -1250)], "avenida", "ronda_norte", False),
 ]
 AVENIDAS = [
@@ -208,14 +266,13 @@ AVENIDAS = [
 ]
 CARRETERAS = [
     [(-900, 470), (-1300, 700), (-1800, 800), (-2250, 950)],  # a Villalba
-    [(-1300, 700), (-1550, 950), (-1350, 1150), (-1600, 1300), (-1400, 1450), (-1600, 1650), (-1350, 1850), (-1450, 2050), (-1200, 2150)],  # Las Revueltas
+    [(-1300, 700), (-1550, 950), (-1350, 1150), (-1600, 1300), (-1400, 1450), (-1600, 1650), (-1350, 1850), (-1450, 2050), ring_point((-1200, 2250))],  # Las Revueltas
     [(-500, -700), (-500, -1350), (-900, -1700), (-1150, -1880)],  # a Santa Marta y Cala Morena
-    [(-1150, -1880), (-1700, -1600), (-2400, -1300), (-3150, -1150), (-3400, -700), (-3600, -200), (-3700, 120)],
     [(-500, -1350), (300, -1700), (800, -2050)],
     [(-2700, -170), (-2750, 250), (-2550, 700), (-2250, 950)],
-    [(1300, 1000), (900, 1450), (300, 1950), (-300, 2200), (-800, 2250), (-1200, 2150)],  # costa sur
     [(-900, 470), (-1250, 50), (-1650, -150), (-2050, -170), (-2400, -300)],  # norte del embalse
-    [(-3100, 100), (-3700, 120)],  # al faro
+    [ring_point(FARO), FARO],  # al faro
+    [(150, -1440), (120, -1640)],  # al aeródromo de la meseta
 ]
 
 
@@ -303,8 +360,8 @@ class Noise:
 
 
 CELL = 20.0
-GX0, GZ0 = -4300.0, -2700.0
-GCOLS, GROWS = 431, 271
+GX0, GZ0 = -4600.0, -2700.0
+GCOLS, GROWS = 446, 271
 
 
 def row_intervals(poly: list[Vec], z: float) -> list[tuple[float, float]]:
@@ -364,9 +421,21 @@ def coast_distance(mask: list[list[bool]]) -> list[list[float]]:
 
 
 NOISE = Noise(9)
+ROLL = Noise(23)  # lomas del campo
+GULLY = Noise(51)  # barrancos
+ROLL_AMP = 55.0  # metros de las lomas (típico ±16 m)
+ROLL_SIZE = 1300.0  # anchura de las lomas
+GULLY_DEPTH = 10.0
+GULLY_SIZE = 700.0
+CITY_SLOPE = 0.03  # la ciudad sube 3 cm por metro desde la ría…
+CITY_MAX = 34.0  # …hasta 34 m como mucho
+CITY_WAVES = 14.0  # y ondula ± esto
+SHELF_HEIGHT = 30.0  # repisa costera: altura máxima junto al mar…
+SHELF_WIDTH = 220.0  # …en los primeros metros desde la orilla…
+SHELF_SLOPE = 0.85  # …y lo que sube luego, como mucho, por cada metro tierra adentro
 
 
-def relief_at(p: Vec, coast_d: float) -> float:
+def relief_at(p: Vec, coast_d: float, pads: bool = True) -> float:
     """Altura natural del terreno en un punto de tierra (sin calles)."""
     h = 0.0
     for line, hh, w in RIDGES:
@@ -376,16 +445,25 @@ def relief_at(p: Vec, coast_d: float) -> float:
     for c, depth, r in SADDLES:
         h *= 1.0 - depth * math.exp(-(L.dist(p, c) / r) ** 2)
     h += NOISE.fbm(p[0] / 420.0, p[1] / 420.0) * (6.0 + 0.22 * h)
+    # lomas suaves por todo el campo y barrancos estrechos donde el ruido cruza por cero
+    h += 10.0 + ROLL.fbm(p[0] / ROLL_SIZE, p[1] / ROLL_SIZE) * ROLL_AMP
+    g = abs(GULLY.fbm(p[0] / GULLY_SIZE, p[1] / GULLY_SIZE))
+    h -= GULLY_DEPTH * max(0.0, 1.0 - g * 9.0) ** 2
     h = max(h, 1.0)
     # valle del río y de la ría
     v = polyline_dist(p, RIA_AXIS)
     h *= min(1.0, 0.18 + v / 650.0)
-    # barrios llanos
+    # ciudad: pendiente suave hacia la ría con ondulaciones; el puerto, llano a ras de muelle
     for d in DISTRICTS:
-        if d["id"] in FLAT_DISTRICTS:
+        city = d["id"] in CITY_DISTRICTS
+        if city or d["id"] == "puerto":
             w = 1.0 - smoothstep(0.0, 160.0, poly_dist(p, d["poly"]))
             if w > 0:
-                h = h + (1.5 + h * 0.15 - h) * w
+                target = DOCK_LEVEL
+                if city:
+                    target = (2.0 + min(CITY_MAX, max(0.0, v - 120.0) * CITY_SLOPE)
+                              + NOISE.fbm(p[0] / 600.0, p[1] / 600.0) * CITY_WAVES)
+                h = h + (target - h) * w
     # charcas de la marisma
     if L.point_in_poly(p, MARSH) and NOISE.value(p[0] / 70.0, p[1] / 70.0) > 0.68:
         h = -2.0
@@ -397,15 +475,32 @@ def relief_at(p: Vec, coast_d: float) -> float:
     w = 1.0 - smoothstep(0.0, 120.0, edge)
     if h < rim and w > 0:
         h = h + (rim - h) * w
+    # repisa costera (por donde va la AP-0): baja junto al mar y la montaña sube en acantilado detrás
+    h = min(h, SHELF_HEIGHT + max(0.0, coast_d - SHELF_WIDTH) * SHELF_SLOPE)
     # la costa baja hasta la playa
     h *= smoothstep(0.0, 170.0, coast_d)
     h += 0.8 * smoothstep(0.0, 40.0, coast_d)
     # recintos aplanados (aeropuerto y base a 0: sus edificios se apoyan ahí)
-    for poly, level, blend in PADS:
-        w = 1.0 - smoothstep(0.0, blend, poly_dist(p, poly))
-        if w > 0:
-            h = h + (level - h) * w
+    if pads:
+        for poly, level, blend in PADS:
+            w = 1.0 - smoothstep(0.0, blend, poly_dist(p, poly))
+            if w > 0:
+                h = h + (pad_level(poly, level) - h) * w
     return h
+
+
+_PAD_LEVELS: dict[int, float] = {}
+
+
+def pad_level(poly: list[Vec], level: float | None) -> float:
+    """Altura de un recinto aplanado; si es None, la natural del terreno en su centro."""
+    if level is not None:
+        return level
+    key = id(poly)
+    if key not in _PAD_LEVELS:
+        c = (sum(q[0] for q in poly) / len(poly), sum(q[1] for q in poly) / len(poly))
+        _PAD_LEVELS[key] = round(relief_at(c, 1000.0, pads=False), 1)
+    return _PAD_LEVELS[key]
 
 
 def build_relief() -> list[list[float]]:
@@ -492,7 +587,7 @@ def grade_nodes(g: L.Graph, grid: list[list[float]]) -> dict[int, float]:
     for n in adj:
         for poly, level, _blend in PADS:
             if poly_dist(g.pos[n], poly) < 5.0:
-                y[n] = level
+                y[n] = pad_level(poly, level)
                 fixed.add(n)
     ground = dict(y)
     on_land = {n: L.point_in_poly(g.pos[n], COAST) for n in adj}
@@ -529,6 +624,52 @@ def grade_nodes(g: L.Graph, grid: list[list[float]]) -> dict[int, float]:
                 y[n] += 0.25 * (ground[n] - y[n])
     enforce(2000)
     return y
+
+
+# ================================================================== vista previa de calles y edificios
+# Rejilla de calles de cada barrio (ángulo en grados, separación x, separación z, opciones de layout.grid).
+# Es una aproximación para ver la ciudad: la fase 2 hará la trama propia de cada barrio.
+PREVIEW_GRIDS = {
+    "centro": (8, 85, 85, {"avenue_every": 3}),
+    "ensanche": (7, 110, 110, {"avenue_every": 4}),
+    "ribera": (-3, 100, 90, {}),
+    "sanroque": (17, 130, 110, {}),
+    "levante": (50, 110, 80, {}),
+    "puerto": (3, 150, 115, {}),
+    "farol": (7, 55, 50, {"kind": "callejon", "line_jitter": 5, "wobble_m": 3}),
+    "sanlazaro": (-23, 130, 120, {}),
+    "canas": (25, 60, 55, {"kind": "callejon", "line_jitter": 12, "angle_jitter": 7, "wobble_m": 8}),
+    "fundicion": (5, 170, 150, {}),
+    "villalba": (12, 65, 60, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
+    "morena": (-20, 60, 55, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
+    "santamarta": (30, 60, 55, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
+}
+HILL_CENTER: Vec = (2150.0, -1450.0)  # Los Altos: calles en curva de nivel (layout.build_hill)
+L.BUILDING_STYLES["pueblo"] = ((7, 12), (8, 12), (5, 9), 0.5, 0.5, "casa")
+L.ROAD_WIDTH["carretera"] = ROAD_WIDTH["carretera"]
+
+
+def build_preview_streets() -> None:
+    L.OLD_TOWN_CENTER = (1e7, 1e7)  # layout.grid evita la Ronda del casco viejo del mapa anterior
+    for d in DISTRICTS:
+        if d["id"] not in PREVIEW_GRIDS:
+            continue
+        ang, sx, sz, kw = PREVIEW_GRIDS[d["id"]]
+        L.grid(d["id"], d["poly"], ang, sx, sz, **kw)
+        L.outline(d["poly"], list(range(len(d["poly"]))), "calle", d["id"])
+    L.HILL_CENTER = HILL_CENTER
+    L.build_hill()
+
+
+def place_preview_buildings(nodes, roads) -> list[list]:
+    L.DISTRICTS = [{"id": d["id"], "style": d["style"], "poly": d["poly"]} for d in DISTRICTS]
+    L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"])
+    L.BEACH = BEACH
+    L.RIVER = RIVER
+    L.RIVER_WIDTH = RIVER_WIDTH
+    L.FINANCIAL_CORE = (3080.0, -560.0)
+    pl = L.Placer(nodes, roads)
+    return L.place_buildings(pl) + L.infill_slums(pl, 3000)
 
 
 # ================================================================== plano
@@ -619,14 +760,23 @@ def main() -> None:
         add_road(ctrl, "avenida", source, True, bridge)
     for ctrl in CARRETERAS:
         add_road(ctrl, "carretera", "carretera", True, False)
+    build_preview_streets()
     g = L.build_graph()
-    L.contract_short(g, 8.0)
+    L.contract_short(g, 10.0)
     removed = clean_edges(g)
-    L.prune_stubs(g, 30.0)
+    L.prune_stubs(g, 40.0)
+    removed += L.remove_overlaps(g) + L.remove_acute(g)
+    L.prune_stubs(g, 40.0)
+    L.connect_dead_ends(g)
+    removed += clean_edges(g)
+    removed += L.remove_overlaps(g) + L.remove_acute(g)
+    L.prune_stubs(g, 40.0)
     L.largest_component(g)
     node_y = grade_nodes(g, grid)
     used = sorted({i for key in g.edges for i in key})
     nodes, roads = L.compact(g)
+    print("edificios…")
+    buildings = place_preview_buildings(nodes, roads)
     ys = [round(node_y[i], 2) for i in used]
     cut = max(abs(node_y[i] - sample(grid, g.pos[i])) for i in used if L.point_in_poly(g.pos[i], COAST))
     data = {
@@ -656,7 +806,7 @@ def main() -> None:
         "pois": [{"id": i, "name": n, "pos": [float(p[0]), float(p[1])]} for i, n, p in POIS],
         "landmarks": [],
         "buildings_format": ["x", "z", "yaw", "ancho", "fondo", "alto", "tipo", "variante"],
-        "buildings": [],
+        "buildings": buildings,
         "containers_format": ["x", "z", "yaw", "pisos", "variante"],
         "containers": [],
     }
@@ -666,7 +816,7 @@ def main() -> None:
     land = sum(1 for row in grid for v in row if v > -2.5) * CELL * CELL / 1e6
     print(f"{len(nodes)} cruces, {len(roads)} tramos ({sum(1 for r in roads if r['bridge'])} de puente), "
           f"{removed} quitados; tierra {land:.1f} km²; mayor desmonte o terraplén {cut:.1f} m; "
-          f"altura máxima {max(max(r) for r in grid):.0f} m")
+          f"altura máxima {max(max(r) for r in grid):.0f} m; {len(buildings)} edificios")
 
 
 if __name__ == "__main__":
