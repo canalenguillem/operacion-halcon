@@ -318,6 +318,21 @@ func closest_road(p: Vector2, max_dist: float) -> Array:
 	return out
 
 
+## Altura más baja de las calzadas (con su acera y `pad` metros más) que pisan el punto; INF si
+## ninguna. El terreno bajo las calles va a esta altura: así no asoma por encima de ninguna, ni
+## en los cruces, donde se juntan calles con distinta pendiente.
+func paved_height(p: Vector2, pad: float) -> float:
+	var best: float = INF
+	var key := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+	for dx: int in [-1, 0, 1]:
+		for dz: int in [-1, 0, 1]:
+			for i: int in (_cells.get(key + Vector2i(dx, dz), []) as Array):
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(p, road_start(i), road_end(i))
+				if p.distance_to(q) < width(i) / 2.0 + sidewalk + pad:
+					best = minf(best, road_y(i, q))
+	return best
+
+
 func building_count() -> int:
 	return b_pos.size()
 

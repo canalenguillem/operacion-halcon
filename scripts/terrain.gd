@@ -87,6 +87,8 @@ func build() -> void:
 			land[k] = 1 if is_land else 0
 			heights[k] = ground_height(Vector2(x, z)) if is_land else CityBuilder.FLOOR_Y
 			paved[k] = 1 if is_land and _is_paved(Vector2(x, z)) else 0
+			if paved[k] == 1:  # bajo las calles, a la altura de la más baja (no asoma por ninguna)
+				heights[k] = minf(heights[k], map.paved_height(Vector2(x, z), 0.5))
 	_smooth(SMOOTH_PASSES)
 
 
@@ -209,6 +211,16 @@ func _colors() -> PackedColorArray:
 	var beach_boxes: Array[Rect2] = []
 	for b: PackedVector2Array in map.beaches:
 		beach_boxes.append(_bbox(b))
+	# suelo de los barrios (el color del terreno, que sigue las cuestas)
+	var ground_polys: Array[PackedVector2Array] = []
+	var ground_boxes: Array[Rect2] = []
+	var ground_cols: Array[Color] = []
+	for d: Dictionary in map.districts:
+		var style: String = str(d["style"])
+		if CityBuilder.DISTRICT_GROUND.has(style):
+			ground_polys.append(d["poly"] as PackedVector2Array)
+			ground_boxes.append(_bbox(d["poly"] as PackedVector2Array))
+			ground_cols.append(CityBuilder.DISTRICT_GROUND[style] as Color)
 	for row: int in rows:
 		for col: int in cols:
 			var k: int = row * cols + col
@@ -230,6 +242,10 @@ func _colors() -> PackedColorArray:
 			elif marsh_box.has_point(p) and Geometry2D.is_point_in_polygon(p, marsh):
 				c = Color(0.36, 0.45, 0.28).lerp(Color(0.5, 0.52, 0.36), n)
 			else:
+				for g: int in ground_polys.size():
+					if ground_boxes[g].has_point(p) and Geometry2D.is_point_in_polygon(p, ground_polys[g]):
+						c = ground_cols[g].lerp(c, 0.15)
+						break
 				if h > 160.0:
 					c = c.lerp(Color(0.5, 0.47, 0.42), smoothstep(160.0, 300.0, h))  # roca en la sierra
 				if ny < 0.9:

@@ -36,7 +36,7 @@ func parse_args() -> bool:
 			main.camera.yaw = deg_to_rad(float(a.trim_prefix("--yaw=")))
 		elif a.begins_with("--cine="):
 			var c: PackedFloat64Array = a.trim_prefix("--cine=").split_floats(",")
-			main.camera.cine_center = Vector3(c[0], 10, c[1])
+			main.camera.cine_center = Vector3(c[0], CityMap.get_default().relief_at(Vector2(c[0], c[1])) + 2.0, c[1])  # la altura, sobre el suelo
 			main.camera.cine_radius = c[2]
 			main.camera.cine_height = c[3]
 			main.camera.cinematic = true

@@ -39,6 +39,8 @@ var map: CityMap
 var parent: Node3D
 var terrain: Terrain
 var _flat: SurfaceTool
+## Las capas que se dibujan van a la altura de la calzada `_road` (no del terreno): calles y cruces.
+var _on_road: bool = false
 ## Tramos sobre el agua del puente que se está dibujando: ahí las capas no siguen el relieve.
 var _level_spans: Array[PackedVector2Array] = []
 var _level: bool = false
@@ -212,6 +214,8 @@ func _poly_on_land(poly: PackedVector2Array, y: float, color: Color) -> void:
 
 ## Altura de una capa plana en `p`: el relieve más su desplazamiento (en los puentes, la calzada).
 func _y(p: Vector2, offset: float) -> float:
+	if _on_road:
+		return map.road_y(_road, p) + offset
 	if _level:
 		for span: PackedVector2Array in _level_spans:
 			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, span[0], span[1])) < 16.0:
@@ -239,11 +243,7 @@ func _disc(c: Vector2, r: float, y: float, color: Color) -> void:
 
 func _build_district_ground() -> void:
 	var y: float = Y_DISTRICT
-	for d: Dictionary in map.districts:
-		var style: String = str(d["style"])
-		if DISTRICT_GROUND.has(style):
-			_poly_on_land(d["poly"] as PackedVector2Array, y, DISTRICT_GROUND[style] as Color)
-			y += 0.002
+	# el suelo de los barrios lo pinta el terreno (Terrain._colors), que sigue las cuestas
 	for id: String in map.zones:
 		if ZONE_GROUND.has(id) and id != "golf":  # el golf y la playa los pinta el relieve
 			_poly_on_land(map.zones[id] as PackedVector2Array, y, ZONE_GROUND[id] as Color)
@@ -258,6 +258,7 @@ func _build_roads() -> void:
 		for n: int in [map.road_a[i], map.road_b[i]]:
 			degree[n] += 1
 			node_half[n] = maxf(node_half[n], map.width(i) / 2.0)
+	_on_road = true
 	for i: int in map.road_count():
 		var a: Vector2 = map.road_start(i)
 		var b: Vector2 = map.road_end(i)
@@ -273,8 +274,10 @@ func _build_roads() -> void:
 		_level = false
 	for n: int in map.nodes.size():
 		if degree[n] > 0:
+			_road = map.edges_at(n)[0]  # el disco del cruce, a la altura del cruce
 			_disc(map.nodes[n], node_half[n] + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR)
 			_disc(map.nodes[n], node_half[n] + 0.4, Y_ROAD + 0.001, ASPHALT)
+	_on_road = false
 
 
 ## Barrios con pasos de cebra.
