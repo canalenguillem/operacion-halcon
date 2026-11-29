@@ -72,10 +72,11 @@ def densify_coast(pts: list[Vec], step: float, amp: float, calm: set | None = No
 COAST = densify_coast(COAST_KEY, 60.0, 55.0, CALM)
 
 
-def coast_inset(near_a: Vec, near_b: Vec, d: float, every: int = 3, soften: int = 3) -> list[Vec]:
-    """Polilínea a `d` metros tierra adentro de la costa, desde el punto de costa más cercano a
-    `near_a` hasta el más cercano a `near_b` (en el orden de COAST). Suaviza las ondas cortas de la
-    costa para que una carretera la siga sin eses."""
+def coast_inset(near_a: Vec, near_b: Vec, d, every: int = 3, soften: int = 3) -> list[Vec]:
+    """Polilínea a `d` metros tierra adentro de la costa (negativo: mar adentro), desde el punto de
+    costa más cercano a `near_a` hasta el más cercano a `near_b` (en el orden de COAST). `d` puede ser
+    una función del punto de costa. Suaviza las ondas cortas de la costa para que una carretera la
+    siga sin eses."""
     n = len(COAST)
     ia = min(range(n), key=lambda i: L.dist(COAST[i], near_a))
     ib = min(range(n), key=lambda i: L.dist(COAST[i], near_b))
@@ -86,10 +87,10 @@ def coast_inset(near_a: Vec, near_b: Vec, d: float, every: int = 3, soften: int 
         ln = L.dist(a, b)
         nx, nz = -(b[1] - a[1]) / ln, (b[0] - a[0]) / ln
         p = COAST[i]
-        q = (p[0] + nx * d, p[1] + nz * d)
-        if not L.point_in_poly(q, COAST):
-            q = (p[0] - nx * d, p[1] - nz * d)
-        pts.append(q)
+        if not L.point_in_poly((p[0] + nx * 5.0, p[1] + nz * 5.0), COAST):
+            nx, nz = -nx, -nz  # la normal, hacia tierra
+        dd = d(p) if callable(d) else d
+        pts.append((p[0] + nx * dd, p[1] + nz * dd))
     out = []
     for k in range(len(pts)):
         win = pts[max(0, k - soften):k + soften + 1]
@@ -97,8 +98,38 @@ def coast_inset(near_a: Vec, near_b: Vec, d: float, every: int = 3, soften: int 
     return out[::every] + ([out[-1]] if (len(out) - 1) % every else [])
 
 
+def coast_band(near_a: Vec, near_b: Vec, d0: float, d1: float) -> list[Vec]:
+    """Franja de costa entre `d0` y `d1` metros tierra adentro (negativo: mar adentro)."""
+    return coast_inset(near_a, near_b, d0, 1, 1) + coast_inset(near_a, near_b, d1, 1, 1)[::-1]
+
+
+# Playas: (desde, hasta, anchura de arena). La franja entra 25 m en el mar para cubrir la orilla.
+BEACH_SPANS = [((2950, -1580), (3380, -1050), 60.0),  # Playa de Levante
+               ((300, -2330), (850, -2240), 55.0),  # Playa de Mar Azul (norte)
+               ((-1400, -2120), (-850, -2080), 45.0),  # Cala Morena
+               ((1350, 2400), (650, 2310), 60.0),  # Playa Dorada (sur)
+               ((300, 2330), (-300, 2420), 45.0),  # playa del camping
+               ((-4120, 650), (-4230, 0), 55.0)]  # Playa de Poniente (oeste)
+BEACHES = [coast_band(a, b, -25.0, w) for a, b, w in BEACH_SPANS]
+# Urbanizaciones de adosados frente al mar: (id, nombre, desde, hasta, franja tierra adentro).
+URBANIZATIONS = [("doradaurb", "Urbanización Playa Dorada", (1300, 2400), (700, 2310), 70.0, 330.0),
+                 ("marazul", "Urbanización Mar Azul", (330, -2320), (830, -2245), 70.0, 250.0),
+                 ("poniente", "Urbanización Poniente", (-4130, 600), (-4220, 60), 70.0, 290.0)]
+WEST_URB: Vec = (-4180, 330)
+
+
+def ring_inset(p: Vec) -> float:
+    """La AP-0 va a 150 m de la costa; junto a la urbanización de Poniente se aparta para dejarle sitio."""
+    return 150.0 + 190.0 * (1.0 - smoothstep(380.0, 700.0, L.dist(p, WEST_URB)))
+
+
+def smoothstep(e0: float, e1: float, x: float) -> float:
+    t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
+    return t * t * (3 - 2 * t)
+
+
 # Tramo sur y oeste de la AP-0: sigue la costa a distancia fija (carretera de acantilado).
-RING_COAST = coast_inset((-200, 2400), (-2150, -2250), 150.0)
+RING_COAST = coast_inset((-200, 2400), (-2150, -2250), ring_inset)
 FARO: Vec = coast_inset((-4250, -300), (-4250, -300), 45.0, 1, 0)[0]
 
 
@@ -173,6 +204,10 @@ DISTRICTS = [  # id, nombre, estilo (paleta de suelo y de edificios), rótulo, p
     {"id": "santamarta", "name": "Santa Marta", "style": "pueblo", "label": (-500, -1550),
      "poly": circle((-500, -1350), 170, wob=0.2)},
 ]
+for _uid, _name, _a, _b, _d0, _d1 in URBANIZATIONS:
+    _poly = coast_band(_a, _b, _d0, _d1)
+    DISTRICTS.append({"id": _uid, "name": _name, "style": "adosados", "poly": _poly,
+                      "label": (sum(q[0] for q in _poly) / len(_poly), sum(q[1] for q in _poly) / len(_poly))})
 # Barrios urbanos: el terreno se suaviza en una pendiente suave hacia la ría (no en Los Altos, que es una colina).
 CITY_DISTRICTS = {"centro", "ensanche", "ribera", "sanroque", "farol", "sanlazaro", "canas", "fundicion", "levante"}
 DOCK_LEVEL = 2.0  # el puerto, llano y a ras de muelle
@@ -198,7 +233,6 @@ CEMENTERIO = [(800, -1300), (1100, -1300), (1100, -1150), (800, -1150)]
 ESTADIO = [(880, -860), (1030, -860), (1030, -740), (880, -740)]
 VERTEDERO = [(-300, 900), (100, 850), (150, 1150), (-250, 1200)]
 GOLF = [(2350, -1950), (2800, -1700), (2650, -1500), (2300, -1700)]
-BEACH = [(2950, -1580), (3150, -1450), (3400, -1050), (3330, -1000), (3080, -1400), (2900, -1530)]
 
 ZONES = {"aeropuerto": [(2100, 1440), (3250, 1440), (3250, 1900), (2100, 1900)], "base_aerea": BASE,
          "aerodromo": AIRFIELD_ZONE,
@@ -273,6 +307,9 @@ CARRETERAS = [
     [(-900, 470), (-1250, 50), (-1650, -150), (-2050, -170), (-2400, -300)],  # norte del embalse
     [ring_point(FARO), FARO],  # al faro
     [(150, -1440), (120, -1640)],  # al aeródromo de la meseta
+    [(620, 1820), (950, 2150)],  # a la Urbanización Playa Dorada
+    [(550, -1940), (560, -2140)],  # a la Urbanización Mar Azul
+    [ring_point(WEST_URB), coast_inset(WEST_URB, WEST_URB, 150.0, 1, 0)[0]],  # a la Urbanización Poniente
 ]
 
 
@@ -314,11 +351,6 @@ def add_road(ctrl: list[Vec], kind: str, source: str, keep_ends: bool, bridge: b
 
 
 # ================================================================== relieve
-
-
-def smoothstep(e0: float, e1: float, x: float) -> float:
-    t = max(0.0, min(1.0, (x - e0) / (e1 - e0)))
-    return t * t * (3 - 2 * t)
 
 
 def polyline_dist(p: Vec, line: list[Vec]) -> float:
@@ -480,6 +512,12 @@ def relief_at(p: Vec, coast_d: float, pads: bool = True) -> float:
     # la costa baja hasta la playa
     h *= smoothstep(0.0, 170.0, coast_d)
     h += 0.8 * smoothstep(0.0, 40.0, coast_d)
+    # playas: arena casi llana que entra suave en el agua
+    for b, box in BEACH_BOXES:
+        if box[0] - 60 <= p[0] <= box[2] + 60 and box[1] - 60 <= p[1] <= box[3] + 60:
+            w = 1.0 - smoothstep(0.0, 60.0, poly_dist(p, b))
+            if w > 0:
+                h = h + (min(h, 0.5 + coast_d * 0.02) - h) * w
     # recintos aplanados (aeropuerto y base a 0: sus edificios se apoyan ahí)
     if pads:
         for poly, level, blend in PADS:
@@ -490,6 +528,7 @@ def relief_at(p: Vec, coast_d: float, pads: bool = True) -> float:
 
 
 _PAD_LEVELS: dict[int, float] = {}
+BEACH_BOXES = [(b, (min(q[0] for q in b), min(q[1] for q in b), max(q[0] for q in b), max(q[1] for q in b))) for b in BEACHES]
 
 
 def pad_level(poly: list[Vec], level: float | None) -> float:
@@ -550,7 +589,7 @@ def river_wet() -> list[Vec]:
     return left + right[::-1]
 
 
-NO_ROADS = [LAKE, MARSH, BASE, RUNWAY, TAXIWAY, APRON, TERMINAL]
+NO_ROADS = [LAKE, MARSH, BASE, RUNWAY, TAXIWAY, APRON, TERMINAL] + BEACHES
 
 
 def clean_edges(g: L.Graph) -> int:
@@ -644,8 +683,11 @@ PREVIEW_GRIDS = {
     "morena": (-20, 60, 55, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
     "santamarta": (30, 60, 55, {"line_jitter": 10, "angle_jitter": 8, "wobble_m": 7}),
 }
+for _uid, _name, _a, _b, _d0, _d1 in URBANIZATIONS:  # calles paralelas a la playa
+    PREVIEW_GRIDS[_uid] = (math.degrees(math.atan2(_b[1] - _a[1], _b[0] - _a[0])), 75, 110, {})
 HILL_CENTER: Vec = (2150.0, -1450.0)  # Los Altos: calles en curva de nivel (layout.build_hill)
 L.BUILDING_STYLES["pueblo"] = ((7, 12), (8, 12), (5, 9), 0.5, 0.5, "casa")
+L.BUILDING_STYLES["adosados"] = ((6.0, 7.5), (10, 12), (6.5, 7.5), 3.0, 0.0, "adosado")  # en hilera, con jardín delante
 L.ROAD_WIDTH["carretera"] = ROAD_WIDTH["carretera"]
 
 
@@ -663,8 +705,8 @@ def build_preview_streets() -> None:
 
 def place_preview_buildings(nodes, roads) -> list[list]:
     L.DISTRICTS = [{"id": d["id"], "style": d["style"], "poly": d["poly"]} for d in DISTRICTS]
-    L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"])
-    L.BEACH = BEACH
+    L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"], **{f"playa{i}": b for i, b in enumerate(BEACHES)})
+    L.BEACH = []  # las playas van en NO_ROADS
     L.RIVER = RIVER
     L.RIVER_WIDTH = RIVER_WIDTH
     L.FINANCIAL_CORE = (3080.0, -560.0)
@@ -793,7 +835,7 @@ def main() -> None:
         "islets": ISLETS,
         "lakes": [{"id": "hoz", "poly": to_list(LAKE), "level": LAKE_LEVEL, "dam": to_list(DAM)}],
         "relief": {"origin": [GX0, GZ0], "cell": CELL, "cols": GCOLS, "rows": GROWS, "scale": 0.1, "data": encode(grid)},
-        "beach": to_list(BEACH),
+        "beaches": [to_list(b) for b in BEACHES],
         "piers": [],
         "hills": [],
         "railway": [],

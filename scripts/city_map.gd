@@ -23,7 +23,7 @@ var island: PackedVector2Array = PackedVector2Array()
 var islets: Array[Dictionary] = []
 var river_line: PackedVector2Array = PackedVector2Array()
 var river_width: float = 40.0
-var beach: PackedVector2Array = PackedVector2Array()
+var beaches: Array[PackedVector2Array] = []
 var piers: Array[PackedVector2Array] = []
 ## Colinas: {id, center: Vector2, radius, height}.
 var hills: Array[Dictionary] = []
@@ -123,7 +123,8 @@ func _read(d: Dictionary) -> void:
 	river_line = _poly(river["line"])
 	river_width = float(river["width"])
 	_river_poly = river_polygon()
-	beach = _poly(d["beach"])
+	for b: Variant in (d.get("beaches", []) as Array):
+		beaches.append(_poly(b))
 	for p: Variant in (d["piers"] as Array):
 		piers.append(_poly(p))
 	for h: Variant in (d["hills"] as Array):

@@ -14,6 +14,7 @@ const PALETTES: Dictionary = {
 	"bloque_pobre": [Color(0.6, 0.56, 0.5), Color(0.55, 0.52, 0.5), Color(0.66, 0.6, 0.52)],
 	"nave": [Color(0.7, 0.72, 0.74), Color(0.55, 0.62, 0.68), Color(0.75, 0.7, 0.6), Color(0.62, 0.64, 0.6)],
 	"almacen": [Color(0.72, 0.55, 0.42), Color(0.5, 0.58, 0.5), Color(0.6, 0.6, 0.65)],
+	"adosado": [Color(0.97, 0.96, 0.92), Color(0.95, 0.9, 0.8), Color(0.98, 0.93, 0.86), Color(0.9, 0.93, 0.95), Color(0.96, 0.88, 0.85)],
 	"mansion": [Color(0.96, 0.95, 0.92), Color(0.92, 0.88, 0.8), Color(0.95, 0.9, 0.85), Color(0.85, 0.82, 0.78)],
 	"casa_campo": [Color(0.95, 0.93, 0.86), Color(0.88, 0.78, 0.6), Color(0.8, 0.7, 0.55)],
 }
@@ -24,7 +25,7 @@ const CONTAINER_COLORS: Array[Color] = [Color(0.75, 0.2, 0.15), Color(0.15, 0.35
 const CONTAINER: Vector3 = Vector3(12.2, 2.6, 2.45)
 const FACADE: Dictionary = {
 	"casa": "windows", "bloque": "windows", "bloque_pobre": "windows", "hotel": "windows", "mansion": "windows",
-	"torre": "glass", "chabola": "plain", "nave": "plain", "almacen": "plain", "casa_campo": "windows",
+	"torre": "glass", "chabola": "plain", "nave": "plain", "almacen": "plain", "casa_campo": "windows", "adosado": "windows",
 }
 const NEON: Array[Color] = [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(1.0, 0.75, 0.2), Color(0.6, 0.3, 1.0)]
 
@@ -121,7 +122,7 @@ func _building(i: int) -> void:
 	var top: Vector3 = base + Vector3(0, size.y, 0)
 	var plain: Material = Build.facade_mat("plain")
 	match kind:
-		"casa", "casa_campo":
+		"casa", "casa_campo", "adosado":
 			var roof_col: Color = [Color(0.62, 0.3, 0.2), Color(0.55, 0.27, 0.18), Color(0.68, 0.38, 0.25)][v % 3]
 			var t := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(size.x + 0.6, 2.4, size.z + 0.8)), top)
 			_add("roof_gable", _prism(), plain, t, roof_col)

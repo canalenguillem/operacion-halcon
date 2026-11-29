@@ -206,7 +206,9 @@ func _colors() -> PackedColorArray:
 	var golf_box: Rect2 = _bbox(golf)
 	var marsh: PackedVector2Array = map.zones.get("marismas", PackedVector2Array()) as PackedVector2Array
 	var marsh_box: Rect2 = _bbox(marsh)
-	var beach_box: Rect2 = _bbox(map.beach)
+	var beach_boxes: Array[Rect2] = []
+	for b: PackedVector2Array in map.beaches:
+		beach_boxes.append(_bbox(b))
 	for row: int in rows:
 		for col: int in cols:
 			var k: int = row * cols + col
@@ -221,7 +223,7 @@ func _colors() -> PackedColorArray:
 				c = Color(0.62, 0.57, 0.42)  # arena y fondo de la orilla
 			elif _in_lake(p):
 				c = Color(0.55, 0.5, 0.38)
-			elif beach_box.has_point(p) and Geometry2D.is_point_in_polygon(p, map.beach):
+			elif _in_beach(p, beach_boxes):
 				c = Color(0.86, 0.78, 0.58)
 			elif golf_box.has_point(p) and Geometry2D.is_point_in_polygon(p, golf):
 				c = Color(0.3, 0.55, 0.22) if fmod(x + z, 40.0) < 20.0 else Color(0.27, 0.5, 0.2)
@@ -234,6 +236,13 @@ func _colors() -> PackedColorArray:
 					c = c.lerp(Color(0.45, 0.4, 0.33), smoothstep(0.9, 0.75, ny))  # ladera empinada: tierra
 			colors[k] = c
 	return colors
+
+
+func _in_beach(p: Vector2, boxes: Array[Rect2]) -> bool:
+	for i: int in map.beaches.size():
+		if boxes[i].has_point(p) and Geometry2D.is_point_in_polygon(p, map.beaches[i]):
+			return true
+	return false
 
 
 func _in_lake(p: Vector2) -> bool:

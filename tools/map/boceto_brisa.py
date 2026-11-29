@@ -14,7 +14,11 @@ Coordenadas del juego en metros: x hacia el este, z hacia el sur. Solo dibuja un
 import math
 import random
 from pathlib import Path
+import sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
+
+sys.path.insert(0, str(Path(__file__).parent))
+import brisa as BR  # noqa: E402  (costa, playas, urbanizaciones y AP-0 del juego)
 
 OUT = Path(__file__).resolve().parents[2] / "docs" / "map" / "boceto_brisa.png"
 R = random.Random(42)
@@ -49,7 +53,7 @@ def densify(pts, step=60.0, amp=55.0, calm=None):
     return out
 
 
-COAST = densify(COAST_KEY, calm=CALM)
+COAST = BR.COAST  # la misma costa que el juego
 RIVER = [(1350, 0), (900, 60), (400, 200), (-100, 250), (-500, 330), (-800, 300)]  # de la presa a la ría
 LAKE = densify([(-850, 180), (-1100, 0), (-1500, -80), (-1900, 50), (-2150, 300), (-1900, 520),
                 (-1500, 600), (-1200, 520), (-950, 420)], 45, 35)
@@ -138,6 +142,9 @@ DISTRICTS = [
     ("santamarta", "Santa Marta", "aldea de la meseta, bodega", "pueblo", (225, 205, 175),
      circle((-500, -1350), 170, wob=0.2), {}),
 ]
+for _uid, _name, _a, _b, _d0, _d1 in BR.URBANIZATIONS:
+    DISTRICTS.append((_uid, _name, "adosados frente a la playa, con jardín", "adosados", (238, 226, 200),
+                      BR.coast_band(_a, _b, _d0, _d1), {"ang": math.atan2(_b[1] - _a[1], _b[0] - _a[0])}))
 AIRPORT = [(2550, 1250), (3550, 1500), (3300, 2000), (2300, 1750)]
 AIRPORT_RW = [((2450, 1600), (3400, 1850)), ((2600, 1430), (3450, 1650))]
 BASE = [(-3250, -1100), (-2050, -1100), (-2050, -450), (-3250, -450)]
@@ -149,18 +156,10 @@ ESTADIO = (950, -800)
 VERTEDERO = [(-300, 900), (100, 850), (150, 1150), (-250, 1200)]
 
 # ------------------------------------------------------------------ vías principales
-AUTOPISTAS = [  # (nombre, puntos, carriles por sentido)
-    ("AP-1 Autopista del Oeste", [(1100, -800), (300, -850), (-500, -700), (-1300, -600), (-2000, -650), (-2600, -300), (-3100, 100), (-3500, 400), (-3850, 450)], 3),
-    ("A-7 Autovía de la Costa", [(3200, -1250), (2400, -2000), (1400, -2000), (1100, -1500), (1100, -800), (1150, -300),
-                                 (1150, 400), (1300, 1000), (1900, 1300), (2450, 1450)], 3),
-    ("Ronda Sur", [(1150, 400), (1900, 1000), (2600, 1050), (3300, 900)], 2),
-    ("Ronda Norte", [(1100, -1150), (1600, -1050), (2300, -1000), (2850, -1050), (3200, -1250)], 2),
-    ("AP-0 Ronda de la Isla", [(3200, -1250), (2400, -2000), (1400, -2000), (600, -2050), (-200, -1950), (-800, -1600),
-                               (-1500, -1550), (-2100, -1750), (-2800, -1450), (-3550, -1050), (-3950, -400), (-3850, 450),
-                               (-3400, 1000), (-2950, 1500), (-2350, 1800), (-1500, 2050), (-500, 2150), (500, 2050),
-                               (1200, 1750), (1700, 1450), (1900, 1300), (2300, 1100), (2600, 1050), (3300, 900),
-                               (3480, 550), (3480, 300), (3480, -260), (3520, -650), (3350, -1000), (3200, -1250)], 2),
-]
+# las del juego (brisa.py): (nombre, puntos, carriles por sentido)
+ROAD_NAMES = {"ap1": ("AP-1 Autopista del Oeste", 3), "a7": ("A-7 Autovía de la Costa", 3), "ronda_sur": ("Ronda Sur", 2),
+              "ronda_norte": ("Ronda Norte", 2), "ap0": ("AP-0 Ronda de la Isla", 2)}
+AUTOPISTAS = [(ROAD_NAMES[src][0], ctrl, ROAD_NAMES[src][1]) for ctrl, kind, src, _ in BR.AUTOPISTAS]
 AVENIDAS = [
     [(3420, -260), (2700, -230), (2150, -190), (1500, -150), (900, -80), (500, -140)],  # Paseo de la Ría
     [(1450, -1000), (2650, -230)],  # Diagonal del Ensanche
@@ -218,7 +217,7 @@ POIS = [
     (28, "Villalba: plaza e iglesia", -2250, 950, "lm"),
     (29, "Cala Morena: lonja", -1150, -1950, "lm"),
     (30, "Bodega y viñedos de la meseta", -900, -1000, "vd"),
-    (31, "Faro del Cabo Oeste: batería", -4100, 100, "mi"),
+    (31, "Faro del Cabo Oeste: batería", BR.FARO[0], BR.FARO[1], "mi"),
     (32, "Cementerio", 950, -1220, "vd"),
     (33, "Vertedero", -100, 1030, "dr"),
     (34, "Gasolinera y área de servicio", -1300, -600, "vd"),
@@ -250,7 +249,7 @@ GROUP = {
     "ac": ((150, 40, 130), "Ocio"), "na": ((40, 120, 60), "Naturaleza"), "pt": ((20, 90, 180), "Transporte"),
     "rj": ((230, 40, 120), "Zona roja"), "dr": ((60, 60, 60), "Droga y marginalidad"), "mi": ((190, 30, 30), "Misión"),
 }
-BATTERIES = [(-3050, -1000), (-2200, -1000), (-2250, -550), (-2300, 1500), (-4100, 100)]
+BATTERIES = [(-3050, -1000), (-2200, -1000), (-2250, -550), (-2300, 1500), BR.FARO]
 CAR_ROUTE = [(2950, 1600), (2450, 1450), (1900, 1300), (1300, 1000), (1150, 400), (1150, -300), (1100, -800), (300, -850),
              (-500, -700), (-1300, -600), (-2000, -650), (-2150, -760)]
 
@@ -546,6 +545,9 @@ for key, name, desc, kind, col, poly, extra in DISTRICTS:
             ld.line([P(a), P(b)], fill=STREET, width=4)
         for t in towers(poly, 105, ang, seed, (70, 45)):
             ld.polygon([P(p) for p in t], fill=(160, 165, 170, 255))
+    elif kind == "adosados":
+        for a, b in warped_grid(poly, 37, 0, 0.0, ang=ang, seed=seed):
+            ld.line([P(a), P(b)], fill=(200, 110, 80, 255), width=2)
     elif kind == "playa":
         for a, b in warped_grid(poly, 90, 0, 0.05, ang=ang, seed=seed):
             ld.line([P(a), P(b)], fill=STREET, width=2)
@@ -578,6 +580,9 @@ for _ in range(40):
         q = P(p)
         d.rectangle([q[0] - 2, q[1] - 1, q[0] + 2, q[1] + 1], fill=(40, 35, 30))
 
+# playas
+for b in BR.BEACHES:
+    d.polygon([P(p) for p in b], fill=(236, 214, 150))
 # recintos
 d.polygon([P(p) for p in AIRPORT], fill=(208, 208, 202), outline=(120, 120, 120))
 for a, b in AIRPORT_RW:
@@ -625,7 +630,7 @@ for name, line, lanes in AUTOPISTAS:
     d.line(pp, fill=(240, 150, 50), width=w + 2, joint="curve")
     d.line(pp, fill=(250, 235, 200), width=1)  # mediana
 INTERCHANGES = [(1100, -800), (1150, 400), (1100, -1150), (-500, -700), (-2600, -300), (1900, 1300), (3200, -1250),
-                (1400, -2000), (-3850, 450), (2600, 1050)]
+                (1550, -1800), BR.ring_point((-4100, 230)), (2600, 1050)]
 for c in INTERCHANGES:  # trébol esquemático
     q = P(c)
     for dx, dz in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
@@ -713,7 +718,7 @@ def big_label(txt, p, ang_deg, size, col):
     img.paste(tile, (int(q[0] - tile.width / 2), int(q[1] - tile.height / 2)), tile)
 
 
-LABEL_AT = {"centro": (3000, -800), "ensanche": (2000, -560), "ribera": (900, -380), "sanroque": (900, -1000),
+LABEL_AT = {"doradaurb": (1000, 2120), "marazul": (580, -2100), "poniente": (-3950, 330), "centro": (3000, -800), "ensanche": (2000, -560), "ribera": (900, -380), "sanroque": (900, -1000),
             "altos": (2050, -1750), "levante": (3250, -1200), "puerto": (3150, 620), "farol": (2300, 330),
             "sanlazaro": (1700, 330), "canas": (2050, 1080), "fundicion": (800, 850), "villalba": (-2250, 700),
             "morena": (-1150, -1780), "santamarta": (-500, -1550)}

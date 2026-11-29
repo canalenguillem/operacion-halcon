@@ -110,6 +110,9 @@ static func clear_spot(x: float, z: float) -> bool:
 		return fmod(absf(x * 0.13 + z * 0.07), 1.0) < 0.15  # en el golf, pocos
 	if m.in_zone(p):
 		return false
+	for b: PackedVector2Array in m.beaches:  # ni en la arena
+		if Geometry2D.is_point_in_polygon(p, b):
+			return false
 	# en la colina, lejos de las calles para no plantar árboles dentro de las villas
 	return m.road_clearance(p) > (34.0 if dist_id == "altos" else 7.0) and dest_distance(Vector3(x, 0, z)) >= 320
 

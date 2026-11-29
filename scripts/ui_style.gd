@@ -27,6 +27,8 @@ const MAP_DISTRICT: Dictionary = {
 	"naves": Color(0.32, 0.32, 0.3),
 	"muelles": Color(0.28, 0.32, 0.36),
 	"mansiones": Color(0.28, 0.38, 0.24),
+	"adosados": Color(0.4, 0.36, 0.32),
+	"pueblo": Color(0.42, 0.36, 0.3),
 	"aeropuerto": Color(0.33, 0.34, 0.34),
 }
 
