@@ -35,7 +35,8 @@ godot --path . -- --fps                                 # imprime fps y llamadas
 godot --path . -- --hour=22 --cine=250,500,700,220      # hora del día y vista aérea girando (x,z,radio,altura)
 godot --headless --path . -s res://tools/road_audit.gd  # obstáculos y postes sobre las calzadas
 godot --headless --fixed-fps 60 --path . -s res://tools/drive_tour.gd -- --from=0 --to=600   # conduce el coche por cada calle y anota choques, atascos y saltos
-python tools/map/brisa.py                               # regenera el mapa de Puerto Brisa (data/map/city.json) y docs/map/plano.png (layout.py: el mapa anterior)
+python tools/map/brisa.py                               # regenera el mapa de Puerto Brisa (data/map/city.json) y docs/map/plano.png; las calles salen de data/map/streets.json (a mano)
+python tools/map/boceto_brisa.py && python tools/map/relieve.py   # el boceto y el mapa del relieve (docs/map/)
 ./tools/export.sh                                       # ejecutables de Linux, Windows y macOS en build/ (necesita las plantillas de exportación)
 ./web/deploy.sh                                         # publica la web y las descargas en el servidor de web/.deploy.env (antes: ./tools/export.sh)
 ```
@@ -49,7 +50,7 @@ scripts/           # main (raíz) y sistemas: camera_rig, driving, combat, effec
                    # interfaz: ui_style, hud, radar, map_draw, map_screen, road_router, loading_screen
                    # world, city_map (datos de la isla), terrain (relieve), city_builder, buildings_builder, street_furniture, hud, menu, settings, sfx, camera_logic, build, humanoid, layers, mission_state, vehicle
                    # y por actor: <actor>.gd, <actor>_logic.gd, <actor>_data.gd (player, car, jet, soldier, missile)
-data/              # player.tres, car.tres, jet.tres, soldier.tres, missile.tres, day_night.tres; map/city.json (generado)
+data/              # player.tres, car.tres, jet.tres, soldier.tres, missile.tres, day_night.tres; map/streets.json (red de calles, a mano), map/city.json (generado)
 shaders/           # facade.gdshader (fachadas con ventanas que se encienden de noche)
 assets/audio/      # sfx/*.ogg, music/mission.ogg
 tests/             # test_*.gd (GUT)

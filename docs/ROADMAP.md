@@ -80,7 +80,8 @@ Isla original de ~29 km²: ciudad partida por una ría (casco viejo en una colin
 - [ ] **Humano (fase 1):** recorrer la isla vacía en coche y en caza: ¿tamaño, relieve y distancias bien? ¿alguna pendiente o talud raro?
 - [x] Boceto 6 (aprobado): AP-0 que rodea la isla con el Puente de la Bocana, Centro moderno (sin casco medieval), Aeródromo de la Meseta (pista de tierra sin vigilancia), 56 puntos de interés; relieve con lomas y barrancos, ciudad en pendiente suave hacia la ría; seis playas y tres urbanizaciones de adosados frente al mar
 - [x] Fase 2: calles de cada barrio (Centro en rejilla con avenidas, ensanche con manzanas en chaflán y patio, colina en curvas, bloques, polígono, callejuelas en Las Cañas y el Farol, pueblos alrededor de su plaza, urbanizaciones paralelas a la playa), paseo marítimo de Levante, carriles por tipo de vía (calle, avenida con doble línea, autovía con mediana), rotondas; calles en cuesta asentadas (el terreno ya no asoma por la calzada)
-- [ ] **Humano (fase 2):** conducir por cada barrio y por las rotondas; mirar las calles en curva de Los Altos (road_audit marca 4 sitios donde dos calles pasan pegadas a distinta altura) y el acceso a la Urbanización Poniente
+- [x] Red de calles a mano en `data/map/streets.json` (382 calles; el borrador salió de las rejillas y se repasó: calles cortadas unidas, colas recortadas, fondos de saco marcados); test que falla con finales sin salida no marcados; road_audit sin obstáculos
+- [ ] **Humano (fase 2):** conducir por cada barrio y por las rotondas; ¿quedan calles sin sentido?
 - [ ] Fase 3: vías a distinto nivel (pasos elevados, enlaces, viaductos), los tres puentes de la ría, túneles
 - [ ] Fase 4: tren de cercanías que circula (vía, estaciones, pasos a nivel)
 - [ ] Fase 5: edificios por barrio y singulares, mobiliario urbano, zona roja y zona de droga

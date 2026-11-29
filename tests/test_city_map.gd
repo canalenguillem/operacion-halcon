@@ -131,3 +131,18 @@ func test_un_leve_quiebro_en_un_cruce_no_aleja_el_paso_de_cebra() -> void:
 	var m: CityMap = CityMap.from_graph(pts, PackedInt32Array([0, 1, 1]), PackedInt32Array([1, 2, 3]), PackedStringArray(["calle", "calle", "calle"]))
 	assert_lt(m.junction_setback(1, 0), 12.0)
 	assert_lt(m.junction_setback(1, 1), 12.0)
+
+
+func test_no_hay_calles_sin_salida_salvo_los_fondos_de_saco() -> void:
+	var ends: Array = (JSON.parse_string(FileAccess.get_file_as_string("res://data/map/city.json")) as Dictionary).get("dead_ends", []) as Array
+	var bad: Array[Vector2] = []
+	for n: int in m.nodes.size():
+		if m.edges_at(n).size() != 1:
+			continue
+		var ok: bool = false
+		for e: Variant in ends:
+			if m.nodes[n].distance_to(Vector2((e as Array)[0], (e as Array)[1])) < 3.0:
+				ok = true
+		if not ok:
+			bad.append(m.nodes[n])
+	assert_eq(bad.size(), 0, "finales sin salida no marcados en streets.json: %s" % [bad])

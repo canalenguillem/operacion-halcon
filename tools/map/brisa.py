@@ -6,9 +6,10 @@ Fase 1 (M9): la geografía (costa con la ría, río, embalse, marismas e islotes
 (rejilla de alturas que lee `Terrain`: sierra, lomas y barrancos en el campo, ciudad en suave pendiente
 hacia la ría), las vías principales con su altura (pendiente máxima según el tipo de vía), la AP-0 que
 rodea la isla y los datos de la misión. Boceto 6 (docs/map/boceto_brisa.png).
-Fase 2: la trama de cada barrio (rejillas giradas, ensanche con manzanas en chaflán, colina en curvas
-de nivel, callejuelas, pueblos alrededor de su plaza, urbanizaciones frente a la playa), rotondas y
-paseo marítimo; edificios a lo largo de las calles (con `layout.py`; la fase 5 los afina).
+Fase 2: la red de calles está trazada a mano en data/map/streets.json (cada calle con su tipo y sus
+puntos); aquí solo se cruza, se le da altura y se comprueba (finales sin salida no marcados, calles
+cortadas). Edificios a lo largo de las calles (con `layout.py`; la fase 5 los afina), y el ensanche
+con manzanas en chaflán.
 
 Coordenadas del juego en metros: x hacia el este, z hacia el sur (el norte es -z).
 Reutiliza el grafo y la limpieza de calles de `layout.py`.
@@ -347,10 +348,6 @@ def resample(pts: list[Vec], step: float) -> list[Vec]:
     return out
 
 
-def add_road(ctrl: list[Vec], kind: str, source: str, keep_ends: bool, bridge: bool) -> None:
-    L.add(resample(catmull(ctrl), 25.0), kind, source, keep_ends, bridge)
-
-
 # ================================================================== relieve
 
 
@@ -666,9 +663,11 @@ def grade_nodes(g: L.Graph, grid: list[list[float]]) -> dict[int, float]:
     return y
 
 
-# ================================================================== calles de los barrios (fase 2)
-# Rejilla de cada barrio: (ángulo en grados, separación entre calles de una familia y de la otra,
-# opciones de layout.grid). Los pueblos y Los Altos tienen su propia trama (más abajo).
+# ================================================================== barrios: datos de su trama (fase 2)
+# Las calles están en data/map/streets.json (trazadas a mano; el primer borrador salió de estas
+# rejillas). Aquí queda lo que necesitan los edificios y las isletas: la rejilla de cada barrio
+# (ángulo en grados, separación entre calles de una familia y de la otra; la del ensanche coloca sus
+# manzanas), las plazas de los pueblos y las rotondas.
 DISTRICT_GRIDS = {
     "centro": (8, 85, 85, {"avenue_every": 3}),
     "ensanche": (7, 113, 113, {"avenue_every": 4}),
@@ -683,10 +682,9 @@ DISTRICT_GRIDS = {
 }
 for _uid, _name, _a, _b, _d0, _d1 in URBANIZATIONS:  # calles paralelas a la playa
     DISTRICT_GRIDS[_uid] = (math.degrees(math.atan2(_b[1] - _a[1], _b[0] - _a[0])), 75, 110, {})
-# Pueblos: plaza en el centro, calles que salen de ella y una ronda torcida. (id, centro de la plaza, calles)
+# Pueblos: plaza redonda en el centro. (id, centro de la plaza, calles que salen de ella)
 TOWNS = [("villalba", (-2250, 820), 7), ("morena", (-1150, -1850), 5), ("santamarta", (-500, -1350), 6)]
 TOWN_PLAZA_R = 20.0
-HILL_CENTER: Vec = (2150.0, -1450.0)  # Los Altos: calles en curva de nivel (layout.build_hill)
 # Rotondas: (centro, radio). En los cruces grandes de avenidas y a la entrada de los pueblos.
 ROUNDABOUTS: list[tuple[Vec, float]] = [
     ((2650, -250), 30.0),  # Diagonal, Paseo de la Ría y Puente Viejo
@@ -702,93 +700,6 @@ ENSANCHE_BLOCK = {"street_margin": 13.0, "chamfer": 12.0, "depth": 15.0, "height
 L.BUILDING_STYLES["pueblo"] = ((7, 12), (8, 12), (5, 9), 0.5, 0.5, "casa")
 L.BUILDING_STYLES["adosados"] = ((6.0, 7.5), (10, 12), (6.5, 7.5), 3.0, 0.0, "adosado")  # en hilera, con jardín delante
 L.ROAD_WIDTH["carretera"] = ROAD_WIDTH["carretera"]
-
-
-def _arterial_samples() -> list[Vec]:
-    pts: list[Vec] = []
-    for ctrl, *_rest in AUTOPISTAS:
-        pts += resample(catmull(ctrl), 20.0)
-    for ctrl, *_rest in AVENIDAS:
-        pts += resample(catmull(ctrl), 20.0)
-    for ctrl in CARRETERAS:
-        pts += resample(catmull(ctrl), 20.0)
-    return pts + PASEO_LEVANTE
-
-
-def free_edges(poly: list[Vec], gap: float = 45.0) -> list[int]:
-    """Lados del barrio por los que no pasa ya una vía principal (ahí el borde no se traza como calle:
-    saldría una calle pegada a la avenida, en tiras)."""
-    global _ARTERIAL
-    if not _ARTERIAL:
-        _ARTERIAL = _arterial_samples()
-    out = []
-    n = len(poly)
-    for i in range(n):
-        a, b = poly[i], poly[(i + 1) % n]
-        probes = [L.lerp(a, b, t / 4) for t in range(1, 4)]
-        if not any(min(L.dist(q, r) for r in _ARTERIAL) < gap for q in probes):
-            out.append(i)
-    return out
-
-
-_ARTERIAL: list[Vec] = []
-
-
-def ring_points(c: Vec, r: float) -> list[Vec]:
-    """Anillo cerrado con tramos de unos 13 m (más cortos, la limpieza del grafo los fundiría)."""
-    n = max(8, int(2 * math.pi * r / 13.0))
-    return [L.polar(c, 360.0 * k / n, r) for k in range(n + 1)]
-
-
-def town_streets(tid: str, c: Vec, poly: list[Vec], n: int) -> None:
-    """Pueblo: plaza redonda, calles que salen de ella hasta el borde (con quiebros) y una ronda."""
-    L.add(ring_points(c, TOWN_PLAZA_R), "calle", tid)
-    ring = []
-    a0 = L.rng.uniform(0, 360)
-    for k in range(n):
-        ang = a0 + k * 360.0 / n + L.rng.uniform(-12, 12)
-        pts = [L.polar(c, ang, TOWN_PLAZA_R)]
-        r = TOWN_PLAZA_R
-        while L.point_in_poly(L.polar(c, ang, r + 15), poly) and r < 600:
-            r += 15
-        r += 18
-        for t in (0.35, 0.6, 0.8, 1.0):
-            pts.append(L.polar(c, ang + L.rng.uniform(-6, 6), TOWN_PLAZA_R + (r - TOWN_PLAZA_R) * t))
-        L.add(pts, "calle", tid)
-        ring.append(L.polar(c, ang, TOWN_PLAZA_R + (r - TOWN_PLAZA_R) * 0.55))
-    L.add(L.wobble(L.subdivide(ring + ring[:1], 40), 6), "calle", tid)
-    L.outline(poly, free_edges(poly), "callejon", tid)
-
-
-def build_district_streets() -> None:
-    L.OLD_TOWN_CENTER = (1e7, 1e7)  # layout.grid evita la Ronda del casco viejo del mapa anterior
-    towns = {t[0]: t for t in TOWNS}
-    for d in DISTRICTS:
-        if d["id"] in towns:
-            _tid, c, n = towns[d["id"]]
-            town_streets(d["id"], c, d["poly"], n)
-        elif d["id"] in DISTRICT_GRIDS:
-            ang, sx, sz, kw = DISTRICT_GRIDS[d["id"]]
-            L.grid(d["id"], d["poly"], ang, sx, sz, **kw)
-            L.outline(d["poly"], free_edges(d["poly"]), "calle", d["id"])
-    L.HILL_CENTER = HILL_CENTER
-    L.build_hill()
-    L.add(PASEO_LEVANTE, "avenida", "paseo_levante")
-    for c, r in ROUNDABOUTS:
-        L.add(ring_points(c, r), "avenida", "rotonda")
-
-
-def open_roundabouts(g: L.Graph) -> int:
-    """Quita los tramos que cruzan por dentro de cada rotonda y de cada plaza de pueblo."""
-    rings = ROUNDABOUTS + [(c, TOWN_PLAZA_R) for _t, c, _n in TOWNS]
-    removed = 0
-    for key in list(g.edges):
-        a, b = g.pos[key[0]], g.pos[key[1]]
-        mid = L.lerp(a, b, 0.5)
-        if any(L.dist(mid, c) < r - 3.0 for c, r in rings):
-            del g.edges[key]
-            removed += 1
-    return removed
 
 
 def ensanche_buildings(pl) -> list[list]:
@@ -849,6 +760,37 @@ def place_district_buildings(nodes, roads) -> list[list]:
     L.FINANCIAL_CORE = (3080.0, -560.0)
     pl = L.Placer(nodes, roads)
     return ensanche_buildings(pl) + L.place_buildings(pl) + L.infill_slums(pl, 3000)
+
+
+# ================================================================== red de calles (trazada a mano)
+STREETS_JSON = ROOT / "data" / "map" / "streets.json"
+# Un final de calle sin salida que no esté marcado como fondo de saco ("end": "saco") es un error,
+# y dos finales a menos de esta distancia son una calle cortada.
+GAP_MAX = 60.0
+
+
+def load_streets() -> list[dict]:
+    """La red de calles de data/map/streets.json: la fuente única (no se genera ni se limpia sola)."""
+    return json.loads(STREETS_JSON.read_text(encoding="utf-8"))["streets"]
+
+
+def street_report(g: L.Graph, streets: list[dict]) -> list[str]:
+    """Problemas de la red: finales sin salida no marcados y calles cortadas. Los imprime y los devuelve."""
+    adj = g.adjacency()
+    ends_ok = []
+    for st in streets:
+        if st.get("end") == "saco":
+            ends_ok.append(tuple(st["pts"][-1]))
+        if st.get("start") == "saco":
+            ends_ok.append(tuple(st["pts"][0]))
+    dead = [n for n, nb in adj.items() if len(nb) == 1 and not any(L.dist(g.pos[n], q) < 3.0 for q in ends_ok)]
+    out = [f"sin salida en ({g.pos[n][0]:.0f}, {g.pos[n][1]:.0f})" for n in dead]
+    for i, a in enumerate(dead):
+        for b in dead[i + 1:]:
+            if L.dist(g.pos[a], g.pos[b]) < GAP_MAX:
+                out.append(f"calle cortada entre ({g.pos[a][0]:.0f}, {g.pos[a][1]:.0f}) y ({g.pos[b][0]:.0f}, {g.pos[b][1]:.0f})")
+    print(f"red: {len(streets)} calles; {len(dead)} finales sin salida no marcados")
+    return out
 
 
 # ================================================================== plano
@@ -932,25 +874,19 @@ def main() -> None:
     L.COAST[:] = COAST
     print("relieve…")
     grid = build_relief()
-    print("vías…")
-    for ctrl, kind, source, bridge in AUTOPISTAS:
-        add_road(ctrl, kind, source, True, bridge)
-    for ctrl, source, bridge in AVENIDAS:
-        add_road(ctrl, "avenida", source, True, bridge)
-    for ctrl in CARRETERAS:
-        add_road(ctrl, "carretera", "carretera", True, False)
-    build_district_streets()
+    print("calles…")
+    streets = load_streets()
+    for st in streets:
+        L.add([tuple(q) for q in st["pts"]], st["kind"], st["district"], True, st.get("bridge", False))
     g = L.build_graph()
-    L.contract_short(g, 10.0)
-    removed = clean_edges(g) + open_roundabouts(g)
-    L.prune_stubs(g, 40.0)
-    removed += L.remove_overlaps(g) + L.remove_acute(g)
-    L.prune_stubs(g, 40.0)
-    L.connect_dead_ends(g)
-    removed += clean_edges(g)
-    removed += L.remove_overlaps(g) + L.remove_acute(g)
-    L.prune_stubs(g, 40.0)
+    L.contract_short(g, 2.0)
+    removed = clean_edges(g)
+    loose = len(g.edges)
     L.largest_component(g)
+    loose -= len(g.edges)
+    problems = street_report(g, streets)
+    if removed or loose:
+        print(f"AVISO: {removed} tramos sobre agua o recintos y {loose} sueltos de la red: corrige streets.json")
     node_y = grade_nodes(g, grid)
     used = sorted({i for key in g.edges for i in key})
     nodes, roads = L.compact(g)
@@ -986,6 +922,8 @@ def main() -> None:
         "landmarks": [],
         "buildings_format": ["x", "z", "yaw", "ancho", "fondo", "alto", "tipo", "variante"],
         "buildings": buildings,
+        "dead_ends": [[float(q[0]), float(q[1])] for st in streets for k, q in ((-1, st["pts"][-1]), (0, st["pts"][0]))
+                      if st.get("end" if k == -1 else "start") == "saco"],
         "roundabouts": [{"center": [float(c[0]), float(c[1])], "radius": r} for c, r in ROUNDABOUTS]
         + [{"center": [float(c[0]), float(c[1])], "radius": TOWN_PLAZA_R, "plaza": True} for _t, c, _n in TOWNS],
         "containers_format": ["x", "z", "yaw", "pisos", "variante"],
