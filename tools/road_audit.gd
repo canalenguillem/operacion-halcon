@@ -29,10 +29,10 @@ func _run() -> void:
 		if length < 1.0:
 			continue
 		var n: Vector2 = (b - a).normalized().orthogonal()
-		# en los puentes solo el tablero (sobre el agua) es plano; el resto sigue el relieve
+		# en los puentes el tablero sigue la altura de la calzada; el resto, el relieve
 		var spans: Array[PackedVector2Array] = []
 		if map.road_bridge[i]:
-			spans = CityBuilder.bridge_spans(a, b, map.river_polygon(), CityBuilder.BRIDGE_PAD)
+			spans = CityBuilder.bridge_spans(map, a, b, CityBuilder.BRIDGE_PAD)
 		var lanes: Array[float] = [0.0]
 		if map.width(i) > 8.0:
 			lanes = [0.0, map.width(i) / 2.0 - 1.5, -map.width(i) / 2.0 + 1.5]
@@ -41,8 +41,8 @@ func _run() -> void:
 			for s: int in steps:
 				var p0: Vector2 = a.lerp(b, float(s) / steps) + n * lane
 				var p1: Vector2 = a.lerp(b, float(s + 1) / steps) + n * lane
-				var y0: float = _road_y(p0, spans, terrain) + HEIGHT
-				var y1: float = _road_y(p1, spans, terrain) + HEIGHT
+				var y0: float = _road_y(map, i, p0, spans, terrain) + HEIGHT
+				var y1: float = _road_y(map, i, p1, spans, terrain) + HEIGHT
 				var q := PhysicsRayQueryParameters3D.create(Vector3(p0.x, y0, p0.y), Vector3(p1.x, y1, p1.y))
 				q.collision_mask = Layers.WORLD
 				var hit: Dictionary = space.intersect_ray(q)
@@ -72,8 +72,8 @@ func _run() -> void:
 
 
 ## Altura de la calzada en `p` (la misma regla que `CityBuilder._y`).
-func _road_y(p: Vector2, spans: Array[PackedVector2Array], terrain: Terrain) -> float:
+func _road_y(map: CityMap, i: int, p: Vector2, spans: Array[PackedVector2Array], terrain: Terrain) -> float:
 	for span: PackedVector2Array in spans:
 		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, span[0], span[1])) < 16.0:
-			return 0.05
+			return map.road_y(i, p) + 0.05
 	return terrain.surface(p)

@@ -3,7 +3,7 @@ extends RefCounted
 ## Rutas por la red de calles de `CityMap` (A*), con tests en `tests/test_road_router.gd`.
 ## Prefiere las vías grandes: recorrer un metro de autovía «cuesta» menos que uno de callejón.
 
-const COST: Dictionary = {"autovia": 0.6, "avenida": 0.8, "calle": 1.0, "muelle": 1.2, "callejon": 1.35}
+const COST: Dictionary = {"autovia": 0.6, "avenida": 0.8, "carretera": 0.9, "calle": 1.0, "muelle": 1.2, "callejon": 1.35}
 
 var map: CityMap
 ## Por cruce: cruces vecinos y coste de llegar a cada uno.

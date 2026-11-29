@@ -35,7 +35,7 @@ godot --path . -- --fps                                 # imprime fps y llamadas
 godot --path . -- --hour=22 --cine=250,500,700,220      # hora del día y vista aérea girando (x,z,radio,altura)
 godot --headless --path . -s res://tools/road_audit.gd  # obstáculos y postes sobre las calzadas
 godot --headless --fixed-fps 60 --path . -s res://tools/drive_tour.gd -- --from=0 --to=600   # conduce el coche por cada calle y anota choques, atascos y saltos
-python tools/map/layout.py                              # regenera el mapa (data/map/city.json) y los planos de docs/map/
+python tools/map/brisa.py                               # regenera el mapa de Puerto Brisa (data/map/city.json) y docs/map/plano.png (layout.py: el mapa anterior)
 ./tools/export.sh                                       # ejecutables de Linux, Windows y macOS en build/ (necesita las plantillas de exportación)
 ./web/deploy.sh                                         # publica la web y las descargas en el servidor de web/.deploy.env (antes: ./tools/export.sh)
 ```
@@ -54,7 +54,7 @@ shaders/           # facade.gdshader (fachadas con ventanas que se encienden de 
 assets/audio/      # sfx/*.ogg, music/mission.ogg
 tests/             # test_*.gd (GUT)
 docs/
-tools/             # check.sh, load_all.gd, export.sh; map/layout.py (genera el mapa: python tools/map/layout.py)
+tools/             # check.sh, load_all.gd, export.sh; map/brisa.py (genera el mapa; usa el grafo de map/layout.py)
 web/               # web de descargas: site/, counter/ (contador), nginx.conf, docker-compose.yml, deploy.sh
 ```
 

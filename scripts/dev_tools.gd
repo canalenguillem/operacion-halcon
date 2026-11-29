@@ -53,7 +53,7 @@ func parse_args() -> bool:
 		elif a == "--test-jet":
 			var j: Jet = main.jets[0]
 			main.driving.enter(j)
-			j.position = Vector3(250, 220, -1200)
+			j.position = Vector3(250, 220, -1200) + World.SHIFT
 			j.rotation.y = PI / 2.0
 			j.grounded = false
 			j.gear.visible = false

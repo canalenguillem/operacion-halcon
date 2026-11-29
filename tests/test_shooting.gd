@@ -9,7 +9,7 @@ func before_each() -> void:
 	main.show_menu = false
 	add_child_autofree(main)
 	await get_tree().physics_frame
-	main.player.global_position = Vector3(150, 0.2, -1125)
+	main.player.global_position = Vector3(150, 0.2, -1125) + World.SHIFT
 	await _frames(5)
 
 

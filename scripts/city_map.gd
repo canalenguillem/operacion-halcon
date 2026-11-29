@@ -9,6 +9,8 @@ const PATH: String = "res://data/map/city.json"
 const CELL: float = 100.0
 
 var nodes: PackedVector2Array = PackedVector2Array()
+## Altura de la calzada en cada cruce (las calles suben y bajan con el relieve, con pendiente limitada).
+var node_y: PackedFloat32Array = PackedFloat32Array()
 var road_a: PackedInt32Array = PackedInt32Array()
 var road_b: PackedInt32Array = PackedInt32Array()
 var road_type: PackedStringArray = PackedStringArray()
@@ -25,6 +27,19 @@ var beach: PackedVector2Array = PackedVector2Array()
 var piers: Array[PackedVector2Array] = []
 ## Colinas: {id, center: Vector2, radius, height}.
 var hills: Array[Dictionary] = []
+## Embalses: {id, poly: PackedVector2Array, level (altura del agua), dam: PackedVector2Array (eje de la presa)}.
+var lakes: Array[Dictionary] = []
+## Relieve natural (sin calles) en una rejilla: esquina, lado de la celda y tamaño.
+var relief_origin: Vector2 = Vector2.ZERO
+var relief_cell: float = 20.0
+var relief_cols: int = 0
+var relief_rows: int = 0
+var relief: PackedFloat32Array = PackedFloat32Array()
+## Misión: centro de la base aérea, aeródromo de destino, baterías de la ruta y coches del aeropuerto.
+var base_center: Vector2 = Vector2(0, -1000)
+var dest: Vector2 = Vector2(6000, 5000)
+var route_sams: PackedVector2Array = PackedVector2Array()
+var car_spots: PackedVector2Array = PackedVector2Array()
 var railway: PackedVector2Array = PackedVector2Array()
 ## Barrios: {id, name, style, poly: PackedVector2Array}.
 var districts: Array[Dictionary] = []
@@ -94,6 +109,9 @@ func _read(d: Dictionary) -> void:
 		road_b.append(int(rd["b"]))
 		road_type.append(str(rd["type"]))
 		road_bridge.append(bool(rd["bridge"]))
+	for y: Variant in (d.get("node_y", []) as Array):
+		node_y.append(float(y))
+	node_y.resize(nodes.size())  # los mapas sin alturas quedan a 0
 	road_widths = d["road_width"] as Dictionary
 	sidewalk = float(d["sidewalk"])
 	player_start = _vec(d["player_start"])
@@ -112,6 +130,26 @@ func _read(d: Dictionary) -> void:
 		var hd: Dictionary = h as Dictionary
 		hills.append({"id": str(hd["id"]), "center": _vec(hd["center"]), "radius": float(hd["radius"]), "height": float(hd["height"])})
 	railway = _poly(d["railway"])
+	for l: Variant in (d.get("lakes", []) as Array):
+		var ld: Dictionary = l as Dictionary
+		lakes.append({"id": str(ld["id"]), "poly": _poly(ld["poly"]), "level": float(ld["level"]), "dam": _poly(ld["dam"])})
+	if d.has("relief"):
+		var rd: Dictionary = d["relief"] as Dictionary
+		relief_origin = _vec(rd["origin"])
+		relief_cell = float(rd["cell"])
+		relief_cols = int(rd["cols"])
+		relief_rows = int(rd["rows"])
+		var raw: PackedByteArray = Marshalls.base64_to_raw(str(rd["data"]))
+		var scale: float = float(rd["scale"])
+		relief.resize(relief_cols * relief_rows)
+		for k: int in relief.size():
+			relief[k] = raw.decode_s16(k * 2) * scale
+	if d.has("mission"):
+		var md: Dictionary = d["mission"] as Dictionary
+		base_center = _vec(md["base_center"])
+		dest = _vec(md["dest"])
+		route_sams = _poly(md["route_sams"])
+		car_spots = _poly(md["car_spots"])
 	for dist: Variant in (d["districts"] as Array):
 		var dd: Dictionary = dist as Dictionary
 		districts.append({"id": str(dd["id"]), "name": str(dd["name"]), "style": str(dd["style"]), "poly": _poly(dd["poly"])})
@@ -161,6 +199,39 @@ func road_end(i: int) -> Vector2:
 	return nodes[road_b[i]]
 
 
+## Altura natural del terreno (sin calles), interpolada en la rejilla del relieve. 0 si no hay relieve.
+func relief_at(p: Vector2) -> float:
+	if relief.is_empty():
+		return 0.0
+	var fx: float = (p.x - relief_origin.x) / relief_cell
+	var fz: float = (p.y - relief_origin.y) / relief_cell
+	var c: int = clampi(floori(fx), 0, relief_cols - 2)
+	var r: int = clampi(floori(fz), 0, relief_rows - 2)
+	var u: float = clampf(fx - c, 0.0, 1.0)
+	var v: float = clampf(fz - r, 0.0, 1.0)
+	var k: int = r * relief_cols + c
+	var top: float = lerpf(relief[k], relief[k + 1], u)
+	var bottom: float = lerpf(relief[k + relief_cols], relief[k + relief_cols + 1], u)
+	return lerpf(top, bottom, v)
+
+
+## Altura de la calzada de la calle `i` en el punto `p` de su eje (entre las de sus dos cruces).
+func road_y(i: int, p: Vector2) -> float:
+	var a: Vector2 = road_start(i)
+	var b: Vector2 = road_end(i)
+	var len2: float = a.distance_squared_to(b)
+	var t: float = 0.0 if len2 < 0.001 else clampf((p - a).dot(b - a) / len2, 0.0, 1.0)
+	return lerpf(node_y[road_a[i]], node_y[road_b[i]], t)
+
+
+## Rectángulo que contiene la isla.
+func island_bounds() -> Rect2:
+	var r := Rect2(island[0], Vector2.ZERO)
+	for p: Vector2 in island:
+		r = r.expand(p)
+	return r
+
+
 ## Polígono del río (la línea engordada a su anchura), para recortarlo del suelo.
 func river_polygon() -> PackedVector2Array:
 	var left := PackedVector2Array()
@@ -177,10 +248,13 @@ func river_polygon() -> PackedVector2Array:
 	return left
 
 
-## ¿Es tierra firme? (isla o islote, fuera del río).
+## ¿Es tierra firme? (isla o islote, fuera del río y de los embalses).
 func on_land(p: Vector2) -> bool:
 	if Geometry2D.is_point_in_polygon(p, _river_poly):
 		return false
+	for l: Dictionary in lakes:
+		if Geometry2D.is_point_in_polygon(p, l["poly"] as PackedVector2Array):
+			return false
 	if Geometry2D.is_point_in_polygon(p, island):
 		return true
 	for p2: PackedVector2Array in piers:
@@ -263,7 +337,8 @@ static func from_graph(points: PackedVector2Array, a: PackedInt32Array, b: Packe
 	m.road_type = types
 	for i: int in a.size():
 		m.road_bridge.append(false)
-	m.road_widths = {"autovia": 18.0, "avenida": 18.0, "calle": 11.0, "muelle": 10.0, "callejon": 7.0}
+	m.node_y.resize(points.size())
+	m.road_widths = {"autovia": 18.0, "avenida": 18.0, "calle": 11.0, "carretera": 8.0, "muelle": 10.0, "callejon": 7.0}
 	m._index_roads()
 	return m
 

@@ -108,9 +108,7 @@ func _drive(i: int) -> void:
 	main.game_over = false
 	car.speed = 4.0
 	car.velocity = Vector3.ZERO
-	car.global_position = Vector3(start.x, terrain.surface(start) + 0.6, start.y)
-	if map.road_bridge[i] and not map.on_land(start):
-		car.global_position.y = 0.6
+	car.global_position = Vector3(start.x, maxf(terrain.surface(start), map.road_y(i, start)) + 0.6, start.y)
 	car.rotation = Vector3(0, atan2(-d.x, -d.y), 0)
 	var overrun: float = _overrun(i, end_node, d)
 	var limit: float = (length + overrun) / 6.0 + 4.0

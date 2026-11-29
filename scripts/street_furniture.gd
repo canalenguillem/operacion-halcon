@@ -6,7 +6,7 @@ extends RefCounted
 ## Distancia entre farolas a lo largo de una calle.
 const LAMP_STEP: float = 32.0
 ## Barrios con semáforos (en el casco viejo, Los Bajos y la colina no hay).
-const LIGHTS_IN: Array[String] = ["ensanche", "financiero", "milla", "puerto", "poligono"]
+const LIGHTS_IN: Array[String] = ["ensanche", "ribera", "sanroque", "levante", "puerto", "fundicion"]
 ## Distancia mínima entre dos cruces con semáforos.
 const LIGHTS_SPACING: float = 150.0
 ## Holgura mínima entre un poste y cualquier calzada.

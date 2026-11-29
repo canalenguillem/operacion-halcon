@@ -27,12 +27,17 @@ func test_la_distancia_al_aerodromo_ignora_la_altura() -> void:
 
 
 func test_no_se_plantan_arboles_en_la_base_ni_en_calles_ni_en_el_mar_ni_en_el_aerodromo() -> void:
-	assert_false(World.clear_spot(0.0, -1000.0), "base")
-	assert_false(World.clear_spot(-30.0, -300.0), "Gran Vía")
-	assert_false(World.clear_spot(-3000.0, 3000.0), "mar")
+	assert_false(World.clear_spot(World.BASE_CENTER.x, World.BASE_CENTER.z), "base")
+	var m: CityMap = CityMap.get_default()
+	var road: Vector2 = (m.road_start(0) + m.road_end(0)) / 2.0
+	assert_false(World.clear_spot(road.x, road.y), "calle")
+	var sea: Vector2 = m.island_bounds().position - Vector2(100, 100)
+	assert_false(World.clear_spot(sea.x, sea.y), "mar")
 	assert_false(World.clear_spot(World.DEST.x, World.DEST.z), "aeródromo")
-	assert_false(World.clear_spot(500.0, 450.0), "distrito financiero")
-	assert_true(World.clear_spot(-1300.0, -950.0), "campo al norte de la colina")
+	var torre: Vector2 = m.poi("torre")
+	assert_false(World.clear_spot(torre.x, torre.y), "Nueva Ribera")
+	var bodega: Vector2 = m.poi("bodega")
+	assert_true(World.clear_spot(bodega.x, bodega.y), "campo de la meseta")
 
 
 func test_el_jugador_los_coches_la_base_y_las_baterias_estan_en_tierra() -> void:

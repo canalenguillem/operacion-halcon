@@ -12,8 +12,9 @@ const Y_DISTRICT: float = 0.02
 const Y_SIDEWALK: float = 0.05
 const Y_ROAD: float = 0.08
 const Y_MARK: float = 0.10
-## Metros que el puente (tablero y barandillas) se alarga por cada orilla.
-const BRIDGE_PAD: float = 6.0
+## Metros que el tablero del puente se alarga sobre cada orilla: más de una celda del terreno, para
+## que empiece donde el suelo ya está a la altura de la calzada (si no, su canto hace de pared).
+const BRIDGE_PAD: float = 14.0
 
 const ASPHALT: Color = Color(0.11, 0.11, 0.12)
 const SIDEWALK_COLOR: Color = Color(0.47, 0.46, 0.44)
@@ -41,6 +42,8 @@ var _flat: SurfaceTool
 ## Tramos sobre el agua del puente que se está dibujando: ahí las capas no siguen el relieve.
 var _level_spans: Array[PackedVector2Array] = []
 var _level: bool = false
+## Calle que se está dibujando (para la altura del tablero de los puentes).
+var _road: int = -1
 var _river: PackedVector2Array
 
 
@@ -159,6 +162,34 @@ func _build_water() -> void:
 	mi.position.y = WATER_Y
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
+	for lake: Dictionary in map.lakes:
+		_build_lake(lake, m)
+
+
+## Embalse: lámina de agua a su nivel y la presa de hormigón sobre el cañón del río.
+func _build_lake(lake: Dictionary, water: Material) -> void:
+	var poly: PackedVector2Array = lake["poly"] as PackedVector2Array
+	var level: float = float(lake["level"])
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for idx: int in Geometry2D.triangulate_polygon(poly):
+		st.set_normal(Vector3.UP)
+		st.add_vertex(Vector3(poly[idx].x, level, poly[idx].y))
+	var mi := MeshInstance3D.new()
+	mi.name = "Lake_" + str(lake["id"])
+	mi.mesh = st.commit()
+	mi.material_override = water
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var dam: PackedVector2Array = lake["dam"] as PackedVector2Array
+	if dam.size() < 2:
+		return
+	var d: Vector2 = dam[1] - dam[0]
+	var mid: Vector2 = (dam[0] + dam[1]) / 2.0
+	var top: float = level + 3.0
+	var concrete := Color(0.68, 0.67, 0.63)
+	Build.box(parent, Vector3(14.0, top - FLOOR_Y, d.length()), Vector3(mid.x, (top + FLOOR_Y) / 2.0, mid.y), concrete, true, Vector3(0, atan2(d.x, d.y), 0))
+	Build.box(parent, Vector3(15.0, 1.2, d.length() + 2.0), Vector3(mid.x, top + 0.6, mid.y), concrete.darkened(0.15), false, Vector3(0, atan2(d.x, d.y), 0))
 
 
 # ---------------------------------------------------------------- capas planas
@@ -179,21 +210,19 @@ func _poly_on_land(poly: PackedVector2Array, y: float, color: Color) -> void:
 			_poly(b, y, color)
 
 
-## Altura de una capa plana en `p`: el relieve más su desplazamiento (salvo en los puentes).
+## Altura de una capa plana en `p`: el relieve más su desplazamiento (en los puentes, la calzada).
 func _y(p: Vector2, offset: float) -> float:
 	if _level:
 		for span: PackedVector2Array in _level_spans:
 			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, span[0], span[1])) < 16.0:
-				return offset
+				return map.road_y(_road, p) + offset
 	return terrain.surface(p) + offset
 
 
-## Banda de `a` a `b` de media anchura `half`; en la colina se trocea para seguir el relieve.
+## Banda de `a` a `b` de media anchura `half`, troceada para seguir el relieve.
 func _quad(a: Vector2, b: Vector2, half: float, y: float, color: Color) -> void:
 	var n: Vector2 = (b - a).normalized().orthogonal() * half
-	var pieces: int = 1
-	if _level or terrain.on_hill(a) or terrain.on_hill(b):
-		pieces = maxi(1, ceili(a.distance_to(b) / 6.0))
+	var pieces: int = maxi(1, ceili(a.distance_to(b) / 8.0))
 	for s: int in pieces:
 		var p0: Vector2 = a.lerp(b, float(s) / pieces)
 		var p1: Vector2 = a.lerp(b, float(s + 1) / pieces)
@@ -234,9 +263,10 @@ func _build_roads() -> void:
 		var b: Vector2 = map.road_end(i)
 		var half: float = map.width(i) / 2.0
 		_level = map.road_bridge[i]
+		_road = i
 		_level_spans.clear()
 		if _level:
-			_level_spans = bridge_spans(a, b, _river, BRIDGE_PAD)
+			_level_spans = bridge_spans(map, a, b, BRIDGE_PAD)
 		_quad(a, b, half + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR)
 		_quad(a, b, half, Y_ROAD, ASPHALT)
 		_markings(i, a, b, half, node_half[map.road_a[i]], node_half[map.road_b[i]], degree[map.road_a[i]], degree[map.road_b[i]])
@@ -248,7 +278,7 @@ func _build_roads() -> void:
 
 
 ## Barrios con pasos de cebra.
-const CROSSWALK_DISTRICTS: Array[String] = ["casco", "ensanche", "financiero", "milla", "puerto", "poligono", "bajos", "bajos_este"]
+const CROSSWALK_DISTRICTS: Array[String] = ["casco", "ensanche", "ribera", "sanroque", "levante", "puerto", "farol", "sanlazaro", "fundicion", "villalba", "morena", "santamarta"]
 ## Largo de un paso de cebra (a lo largo de la calle) y hueco hasta la esquina de la acera.
 const CROSSWALK_LENGTH: float = 3.0
 const CROSSWALK_GAP: float = 1.0
@@ -320,17 +350,21 @@ func _build_bridges() -> void:
 		var a: Vector2 = map.road_start(i)
 		var b: Vector2 = map.road_end(i)
 		var w: float = map.width(i) + map.sidewalk * 2.0
-		for span: PackedVector2Array in bridge_spans(a, b, _river, BRIDGE_PAD):
-			_deck(span[0], span[1], w)
-		for span: PackedVector2Array in bridge_spans(a, b, _river, 0.0):
-			_railings(span[0], span[1], w)
+		for span: PackedVector2Array in bridge_spans(map, a, b, BRIDGE_PAD):
+			_deck(i, span[0], span[1], w)
+		for span: PackedVector2Array in bridge_spans(map, a, b, 0.0):
+			_railings(i, span[0], span[1], w)
 
 
-## Tramos de la recta a-b que van sobre el agua, alargados `pad` metros por cada lado.
-static func bridge_spans(a: Vector2, b: Vector2, river: PackedVector2Array, pad: float) -> Array[PackedVector2Array]:
+## Tramos de la recta a-b que van sobre el agua (fuera de la isla o sobre el río), alargados
+## `pad` metros por cada lado.
+static func bridge_spans(m: CityMap, a: Vector2, b: Vector2, pad: float) -> Array[PackedVector2Array]:
 	var out: Array[PackedVector2Array] = []
 	var dir: Vector2 = (b - a).normalized()
-	for part: PackedVector2Array in Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([a, b]), river):
+	var seg := PackedVector2Array([a, b])
+	var parts: Array[PackedVector2Array] = Geometry2D.clip_polyline_with_polygon(seg, m.island)
+	parts.append_array(Geometry2D.intersect_polyline_with_polygon(seg, m.river_polygon()))
+	for part: PackedVector2Array in parts:
 		var p: Vector2 = part[0]
 		var q: Vector2 = part[part.size() - 1]
 		if (q - p).dot(dir) < 0.0:
@@ -343,28 +377,37 @@ static func bridge_spans(a: Vector2, b: Vector2, river: PackedVector2Array, pad:
 	return out
 
 
-## Altura de la cara de arriba del tablero: un poco por debajo de la orilla (que está a 0). Si
-## sobresaliera, aunque fuera 4 cm, el coche chocaría con el canto al subir al puente.
+## Altura de la cara de arriba del tablero respecto a la calzada: un poco por debajo, para que
+## no quede canto (aunque fuera de 4 cm, el coche chocaría al subir al puente).
 const DECK_TOP: float = -0.03
 
 
-## Tablero del puente (se mete un poco bajo cada orilla para que no quede escalón).
-func _deck(a: Vector2, b: Vector2, w: float) -> void:
+## Tablero del puente, inclinado con la pendiente de la calle (se mete un poco bajo cada orilla).
+func _deck(i: int, a: Vector2, b: Vector2, w: float) -> void:
 	var d: Vector2 = b - a
 	var mid: Vector2 = (a + b) / 2.0
-	Build.box(parent, Vector3(w, 1.2, d.length()), Vector3(mid.x, DECK_TOP - 0.6, mid.y), Color(0.6, 0.58, 0.54), true, Vector3(0, atan2(d.x, d.y), 0))
+	var ya: float = map.road_y(i, a)
+	var yb: float = map.road_y(i, b)
+	var rot := Vector3(-atan2(yb - ya, d.length()), atan2(d.x, d.y), 0)
+	var top := Vector3(mid.x, (ya + yb) / 2.0 + DECK_TOP, mid.y)
+	var center: Vector3 = top + Basis.from_euler(rot) * Vector3(0, -0.6, 0)
+	Build.box(parent, Vector3(w, 1.2, Vector2(d.length(), yb - ya).length()), center, Color(0.6, 0.58, 0.54), true, rot)
 
 
 ## Barandillas, solo sobre el agua: así no cortan las calles que llegan a la orilla.
-func _railings(a: Vector2, b: Vector2, w: float) -> void:
+func _railings(i: int, a: Vector2, b: Vector2, w: float) -> void:
 	var d: Vector2 = b - a
-	var length: float = d.length()
+	var run: float = d.length()
 	var yaw: float = atan2(d.x, d.y)
 	var mid: Vector2 = (a + b) / 2.0
-	var side: Vector2 = (d / length).orthogonal() * (w / 2.0 - 0.2)
+	var ya: float = map.road_y(i, a)
+	var yb: float = map.road_y(i, b)
+	var pitch: float = -atan2(yb - ya, run)
+	var length: float = Vector2(run, yb - ya).length()
+	var side: Vector2 = (d / run).orthogonal() * (w / 2.0 - 0.2)
 	for s: float in [-1.0, 1.0]:
 		var p: Vector2 = mid + side * s
-		Build.box(parent, Vector3(0.35, 1.0, length), Vector3(p.x, 0.55, p.y), Color(0.5, 0.48, 0.45), true, Vector3(0, yaw, 0))
+		Build.box(parent, Vector3(0.35, 1.0, length), Vector3(p.x, (ya + yb) / 2.0 + 0.55, p.y), Color(0.5, 0.48, 0.45), true, Vector3(pitch, yaw, 0))
 
 
 # ---------------------------------------------------------------- aeropuerto

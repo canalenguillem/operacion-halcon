@@ -30,6 +30,8 @@ static func draw_world(ci: CanvasItem, map: CityMap, xf: Transform2D, view: Rect
 	if map.airport.has("runway"):
 		ci.draw_colored_polygon(map.airport["runway"] as PackedVector2Array, Color(0.15, 0.15, 0.17))
 	ci.draw_polyline(map.river_line, UiStyle.MAP_SEA, map.river_width)
+	for l: Dictionary in map.lakes:
+		ci.draw_colored_polygon(l["poly"] as PackedVector2Array, UiStyle.MAP_SEA)
 	var min_w: float = 1.8 / k
 	var big: Rect2 = view.grow(40.0)
 	for i: int in map.road_count():

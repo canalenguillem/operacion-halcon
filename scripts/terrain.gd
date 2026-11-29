@@ -1,112 +1,108 @@
 class_name Terrain
 extends RefCounted
-## Relieve de la isla en una rejilla de `CELL` metros: colinas (con las carreteras allanadas),
-## orillas en pendiente hacia el mar y el río, malla con colores por vértice y colisión
-## `HeightMapShape3D`. Los islotes no van aquí (ver `CityBuilder`).
+## Relieve de la isla en una rejilla de `CELL` metros. El terreno natural viene del mapa
+## (`CityMap.relief_at`); junto a cada calle el suelo se lleva a la altura de la calzada (desmonte o
+## terraplén con su talud). Orillas en pendiente hacia el mar y el río, malla en trozos con colores
+## por vértice y colisión `HeightMapShape3D`. Los islotes no van aquí (ver `CityBuilder`).
 
 const CELL: float = 10.0
-## Esquina noroeste de la rejilla y su tamaño en vértices.
-const ORIGIN: Vector2 = Vector2(-2400, -1800)
-const COLS: int = 601
-const ROWS: int = 311
+## Margen de mar alrededor de la isla que cubre la rejilla.
+const MARGIN: float = 150.0
 ## Cuánto se ensancha la tierra hacia el agua (para que la pendiente de la orilla caiga fuera
 ## de las calles y los barrios, que llegan justo hasta la costa).
 const SHORE_PAD: float = 7.0
-## Pasadas de suavizado del relieve de las colinas.
+## Pasadas de suavizado (quitan los escalones donde se juntan los taludes de dos calles).
 const SMOOTH_PASSES: int = 2
+## Talud de los desmontes y terraplenes: metros en horizontal por cada metro de altura, y el mínimo.
+const BANK_RUN: float = 1.6
+const BANK_MIN: float = 7.0
+## Arcén llano entre la acera y el talud: algo menos de una celda, porque los triángulos de la malla
+## empiezan a subir desde el último vértice llano (si no, el talud se mete en la calzada).
+const SHOULDER: float = 9.0
+## Lado (en celdas) de cada trozo de la malla.
+const CHUNK: int = 64
 
 var map: CityMap
+## Esquina noroeste de la rejilla y su tamaño en vértices.
+var origin: Vector2 = Vector2.ZERO
+var cols: int = 0
+var rows: int = 0
 var heights: PackedFloat32Array = PackedFloat32Array()
 var land: PackedByteArray = PackedByteArray()
+## Vértices bajo una calzada o su acera: el suavizado no los toca (así quedan justo a la altura de
+## la calle y el tablero de los puentes no deja canto).
+var paved: PackedByteArray = PackedByteArray()
 
 
 func _init(m: CityMap) -> void:
 	map = m
+	var r: Rect2 = m.island_bounds().grow(MARGIN)
+	origin = (r.position / CELL).floor() * CELL
+	cols = ceili(r.size.x / CELL) + 2
+	rows = ceili(r.size.y / CELL) + 2
 
 
-## Cerca del río el suelo queda llano (los puentes llegan a nivel): a menos de `RIVER_FLAT`
-## metros del cauce la colina no sube, y se suaviza hasta `RIVER_FADE`.
-const RIVER_FLAT: float = 45.0
-const RIVER_FADE: float = 140.0
-
-
-## Altura de las colinas en un punto (campana suave), sin allanar las carreteras.
-static func hill_height(m: CityMap, p: Vector2) -> float:
-	var h: float = 0.0
-	for hill: Dictionary in m.hills:
-		var d: float = p.distance_to(hill["center"] as Vector2) / float(hill["radius"])
-		if d < 1.0:
-			h += float(hill["height"]) * (0.5 + 0.5 * cos(PI * d))
-	if h > 0.0:
-		h *= smoothstep(RIVER_FLAT, RIVER_FADE, river_distance(m, p))
-	return h
-
-
-## Distancia al eje del río.
-static func river_distance(m: CityMap, p: Vector2) -> float:
-	var best: float = 1e9
-	for i: int in m.river_line.size() - 1:
-		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, m.river_line[i], m.river_line[i + 1])))
-	return best
-
-
-## Altura del suelo firme: la de la colina, pero llana a lo ancho de las carreteras (como un bancal).
+## Altura del suelo firme: la natural, pero junto a cada calle a la altura de su calzada, con un
+## talud que se alarga cuanto más alto sea el desmonte o el terraplén.
 func ground_height(p: Vector2) -> float:
-	var raw: float = hill_height(map, p)
-	if raw < 0.05:
-		return raw
-	var near: Array = map.closest_road(p, 30.0)
+	var raw: float = map.relief_at(p)
+	var near: Array = map.closest_road(p, 90.0)
 	if near.is_empty():
 		return raw
 	var i: int = near[0]
 	var q: Vector2 = near[1]
-	var edge: float = map.width(i) / 2.0 + map.sidewalk + 1.0
-	var t: float = smoothstep(edge + 7.0, edge, p.distance_to(q))
-	return lerpf(raw, hill_height(map, q), t)
+	var road: float = map.road_y(i, q)
+	var edge: float = map.width(i) / 2.0 + map.sidewalk + SHOULDER
+	var run: float = maxf(BANK_MIN, absf(raw - road) * BANK_RUN)
+	var t: float = smoothstep(edge + run, edge, p.distance_to(q))
+	return lerpf(raw, road, t)
 
 
-## ¿Está el punto en la zona de alguna colina? (allí las calles siguen el relieve)
-func on_hill(p: Vector2) -> bool:
-	for hill: Dictionary in map.hills:
-		if p.distance_to(hill["center"] as Vector2) < float(hill["radius"]) + 20.0:
-			return true
-	return false
+## ¿Está el punto bajo una calzada o su acera?
+func _is_paved(p: Vector2) -> bool:
+	var near: Array = map.closest_road(p, 30.0)
+	if near.is_empty():
+		return false
+	var i: int = near[0]
+	return p.distance_to(near[1] as Vector2) < map.width(i) / 2.0 + map.sidewalk + 0.5
 
 
 func build() -> void:
-	heights.resize(COLS * ROWS)
-	land.resize(COLS * ROWS)
+	heights.resize(cols * rows)
+	land.resize(cols * rows)
+	paved.resize(cols * rows)
 	var river: PackedVector2Array = map.river_polygon()
-	for row: int in ROWS:
-		var z: float = ORIGIN.y + row * CELL
+	for row: int in rows:
+		var z: float = origin.y + row * CELL
 		var land_iv: Array[Vector2] = []
 		for dz: float in [-SHORE_PAD, 0.0, SHORE_PAD]:
 			land_iv.append_array(_intervals(map.island, z + dz, SHORE_PAD))
 			for pier: PackedVector2Array in map.piers:
 				land_iv.append_array(_intervals(pier, z + dz, SHORE_PAD))
 		var river_iv: Array[Vector2] = _intervals(river, z, -SHORE_PAD)
-		for col: int in COLS:
-			var x: float = ORIGIN.x + col * CELL
+		for col: int in cols:
+			var x: float = origin.x + col * CELL
 			var is_land: bool = _inside(land_iv, x) and not _inside(river_iv, x)
-			var k: int = row * COLS + col
+			var k: int = row * cols + col
 			land[k] = 1 if is_land else 0
 			heights[k] = ground_height(Vector2(x, z)) if is_land else CityBuilder.FLOOR_Y
-	_smooth_hills(SMOOTH_PASSES)
+			paved[k] = 1 if is_land and _is_paved(Vector2(x, z)) else 0
+	_smooth(SMOOTH_PASSES)
 
 
-## Promedia cada vértice de la colina con sus vecinos: quita los escalones que quedan donde
-## se juntan los bancales de dos carreteras a distinta altura.
-func _smooth_hills(passes: int) -> void:
+## Promedia cada vértice de tierra con sus vecinos: quita los escalones que quedan donde
+## se juntan los taludes de dos calles a distinta altura.
+func _smooth(passes: int) -> void:
 	for p: int in passes:
 		var out: PackedFloat32Array = heights.duplicate()
-		for row: int in range(1, ROWS - 1):
-			for col: int in range(1, COLS - 1):
-				var k: int = row * COLS + col
-				if land[k] == 0 or heights[k] < 0.05:
+		for row: int in range(1, rows - 1):
+			for col: int in range(1, cols - 1):
+				var k: int = row * cols + col
+				if land[k] == 0 or paved[k] == 1:
 					continue
 				var sum: float = heights[k] * 4.0
 				var count: float = 4.0
-				for o: int in [k - 1, k + 1, k - COLS, k + COLS]:
+				for o: int in [k - 1, k + 1, k - cols, k + cols]:
 					if land[o] == 1:
 						sum += heights[o]
 						count += 1.0
@@ -116,24 +112,24 @@ func _smooth_hills(passes: int) -> void:
 
 ## Altura de la superficie de la malla en un punto (la misma interpolación que sus triángulos).
 func sample(p: Vector2) -> float:
-	var fx: float = (p.x - ORIGIN.x) / CELL
-	var fz: float = (p.y - ORIGIN.y) / CELL
-	var col: int = clampi(floori(fx), 0, COLS - 2)
-	var row: int = clampi(floori(fz), 0, ROWS - 2)
+	var fx: float = (p.x - origin.x) / CELL
+	var fz: float = (p.y - origin.y) / CELL
+	var col: int = clampi(floori(fx), 0, cols - 2)
+	var row: int = clampi(floori(fz), 0, rows - 2)
 	var u: float = clampf(fx - col, 0.0, 1.0)
 	var v: float = clampf(fz - row, 0.0, 1.0)
-	var h00: float = heights[row * COLS + col]
-	var h10: float = heights[row * COLS + col + 1]
-	var h01: float = heights[(row + 1) * COLS + col]
-	var h11: float = heights[(row + 1) * COLS + col + 1]
+	var h00: float = heights[row * cols + col]
+	var h10: float = heights[row * cols + col + 1]
+	var h01: float = heights[(row + 1) * cols + col]
+	var h11: float = heights[(row + 1) * cols + col + 1]
 	if u + v <= 1.0:  # triángulo (00, 10, 01)
 		return h00 + (h10 - h00) * u + (h01 - h00) * v
 	return h11 + (h01 - h11) * (1.0 - u) + (h10 - h11) * (1.0 - v)
 
 
-## Altura a la que se apoya lo que va sobre el suelo: relieve en las colinas, 0 en el llano.
+## Altura a la que se apoya lo que va sobre el suelo (sin hundirse hacia la orilla).
 func surface(p: Vector2) -> float:
-	return maxf(sample(p), 0.0) if on_hill(p) else 0.0  # sin hundirse hacia la orilla
+	return maxf(sample(p), 0.0)
 
 
 ## Tramos [x0, x1] de la fila `z` dentro del polígono, ensanchados (o encogidos si pad < 0).
@@ -165,16 +161,23 @@ static func _inside(iv: Array[Vector2], x: float) -> bool:
 func make_node() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Terrain"
-	var mi := MeshInstance3D.new()
-	mi.name = "TerrainMesh"
-	mi.mesh = _mesh()
-	mi.material_override = _material()
-	root.add_child(mi)
+	var mat: StandardMaterial3D = _material()
+	var colors: PackedColorArray = _colors()
+	for r0: int in range(0, rows - 1, CHUNK):
+		for c0: int in range(0, cols - 1, CHUNK):
+			var mesh: ArrayMesh = _chunk(c0, r0, mini(c0 + CHUNK, cols - 1), mini(r0 + CHUNK, rows - 1), colors)
+			if mesh == null:
+				continue
+			var mi := MeshInstance3D.new()
+			mi.name = "TerrainMesh_%d_%d" % [c0 / CHUNK, r0 / CHUNK]
+			mi.mesh = mesh
+			mi.material_override = mat
+			root.add_child(mi)
 	var body := StaticBody3D.new()
 	body.name = "TerrainBody"
 	var shape := HeightMapShape3D.new()
-	shape.map_width = COLS
-	shape.map_depth = ROWS
+	shape.map_width = cols
+	shape.map_depth = rows
 	var data := PackedFloat32Array()
 	data.resize(heights.size())
 	for k: int in heights.size():
@@ -183,7 +186,7 @@ func make_node() -> Node3D:
 	var col := CollisionShape3D.new()
 	col.shape = shape
 	col.scale = Vector3.ONE * CELL
-	col.position = Vector3(ORIGIN.x + (COLS - 1) * CELL / 2.0, 0.0, ORIGIN.y + (ROWS - 1) * CELL / 2.0)
+	col.position = Vector3(origin.x + (cols - 1) * CELL / 2.0, 0.0, origin.y + (rows - 1) * CELL / 2.0)
 	body.collision_layer = Layers.WORLD
 	body.collision_mask = 0
 	body.add_child(col)
@@ -191,56 +194,92 @@ func make_node() -> Node3D:
 	return root
 
 
-func _mesh() -> ArrayMesh:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
+## Color de cada vértice: hierba o matorral según el ruido, tierra en las laderas, roca arriba,
+## arena en la orilla, la playa y el fondo del embalse, y verde de marisma.
+func _colors() -> PackedColorArray:
 	var colors := PackedColorArray()
-	verts.resize(COLS * ROWS)
-	normals.resize(COLS * ROWS)
-	colors.resize(COLS * ROWS)
+	colors.resize(cols * rows)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 0.004
 	noise.seed = 5
 	var golf: PackedVector2Array = map.zones.get("golf", PackedVector2Array()) as PackedVector2Array
 	var golf_box: Rect2 = _bbox(golf)
+	var marsh: PackedVector2Array = map.zones.get("marismas", PackedVector2Array()) as PackedVector2Array
+	var marsh_box: Rect2 = _bbox(marsh)
 	var beach_box: Rect2 = _bbox(map.beach)
-	for row: int in ROWS:
-		for col: int in COLS:
-			var k: int = row * COLS + col
-			var x: float = ORIGIN.x + col * CELL
-			var z: float = ORIGIN.y + row * CELL
+	for row: int in rows:
+		for col: int in cols:
+			var k: int = row * cols + col
+			var x: float = origin.x + col * CELL
+			var z: float = origin.y + row * CELL
 			var h: float = heights[k]
-			verts[k] = Vector3(x, h, z)
-			var hl: float = heights[k - 1] if col > 0 else h
-			var hr: float = heights[k + 1] if col < COLS - 1 else h
-			var hu: float = heights[k - COLS] if row > 0 else h
-			var hd: float = heights[k + COLS] if row < ROWS - 1 else h
-			var nrm := Vector3(hl - hr, 2.0 * CELL, hu - hd).normalized()
-			normals[k] = nrm
 			var p := Vector2(x, z)
+			var ny: float = _normal(col, row).y
 			var n: float = noise.get_noise_2d(x, z) * 0.5 + 0.5
 			var c: Color = Color(0.25, 0.38, 0.18).lerp(Color(0.47, 0.5, 0.28), n)
 			if land[k] == 0 or h < -0.3:
 				c = Color(0.62, 0.57, 0.42)  # arena y fondo de la orilla
+			elif _in_lake(p):
+				c = Color(0.55, 0.5, 0.38)
 			elif beach_box.has_point(p) and Geometry2D.is_point_in_polygon(p, map.beach):
 				c = Color(0.86, 0.78, 0.58)
 			elif golf_box.has_point(p) and Geometry2D.is_point_in_polygon(p, golf):
 				c = Color(0.3, 0.55, 0.22) if fmod(x + z, 40.0) < 20.0 else Color(0.27, 0.5, 0.2)
-			elif nrm.y < 0.93:
-				c = c.lerp(Color(0.45, 0.4, 0.33), 0.5)  # ladera empinada: tierra
+			elif marsh_box.has_point(p) and Geometry2D.is_point_in_polygon(p, marsh):
+				c = Color(0.36, 0.45, 0.28).lerp(Color(0.5, 0.52, 0.36), n)
+			else:
+				if h > 160.0:
+					c = c.lerp(Color(0.5, 0.47, 0.42), smoothstep(160.0, 300.0, h))  # roca en la sierra
+				if ny < 0.9:
+					c = c.lerp(Color(0.45, 0.4, 0.33), smoothstep(0.9, 0.75, ny))  # ladera empinada: tierra
 			colors[k] = c
+	return colors
+
+
+func _in_lake(p: Vector2) -> bool:
+	for l: Dictionary in map.lakes:
+		if Geometry2D.is_point_in_polygon(p, l["poly"] as PackedVector2Array):
+			return true
+	return false
+
+
+func _normal(col: int, row: int) -> Vector3:
+	var k: int = row * cols + col
+	var h: float = heights[k]
+	var hl: float = heights[k - 1] if col > 0 else h
+	var hr: float = heights[k + 1] if col < cols - 1 else h
+	var hu: float = heights[k - cols] if row > 0 else h
+	var hd: float = heights[k + cols] if row < rows - 1 else h
+	return Vector3(hl - hr, 2.0 * CELL, hu - hd).normalized()
+
+
+## Malla de las celdas [c0, c1) × [r0, r1); null si todo es fondo del mar.
+func _chunk(c0: int, r0: int, c1: int, r1: int, colors: PackedColorArray) -> ArrayMesh:
+	var w: int = c1 - c0 + 1
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var cols_out := PackedColorArray()
+	for row: int in range(r0, r1 + 1):
+		for col: int in range(c0, c1 + 1):
+			var k: int = row * cols + col
+			verts.append(Vector3(origin.x + col * CELL, heights[k], origin.y + row * CELL))
+			normals.append(_normal(col, row))
+			cols_out.append(colors[k])
 	var idx := PackedInt32Array()
-	for row: int in ROWS - 1:
-		for col: int in COLS - 1:
-			var k: int = row * COLS + col
-			if land[k] + land[k + 1] + land[k + COLS] + land[k + COLS + 1] == 0:
+	for row: int in range(r0, r1):
+		for col: int in range(c0, c1):
+			var k: int = row * cols + col
+			if land[k] + land[k + 1] + land[k + cols] + land[k + cols + 1] == 0:
 				continue  # fondo del mar: no se ve
-			idx.append_array([k, k + 1, k + COLS, k + COLS + 1, k + COLS, k + 1])
+			var a: int = (row - r0) * w + (col - c0)
+			idx.append_array([a, a + 1, a + w, a + w + 1, a + w, a + 1])
+	if idx.is_empty():
+		return null
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_COLOR] = colors
+	arrays[Mesh.ARRAY_COLOR] = cols_out
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)

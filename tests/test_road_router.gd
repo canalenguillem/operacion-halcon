@@ -41,5 +41,6 @@ func test_ruta_al_mismo_cruce() -> void:
 
 
 func test_el_cruce_mas_cercano_esta_cerca() -> void:
-	var n: int = r.nearest_node(Vector2(-30, 380))
-	assert_lt(m.nodes[n].distance_to(Vector2(-30, 380)), 120.0)
+	var gate := Vector2(World.GATE.x, World.GATE.z)
+	var n: int = r.nearest_node(gate)
+	assert_lt(m.nodes[n].distance_to(gate), 20.0)

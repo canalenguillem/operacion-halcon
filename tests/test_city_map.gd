@@ -46,8 +46,9 @@ func test_hay_puentes_sobre_el_rio() -> void:
 
 func test_el_rio_no_es_tierra_y_la_isla_si() -> void:
 	assert_false(m.on_land(m.river_line[2]))
-	assert_true(m.on_land(Vector2(-30, 380)), "casco viejo")
-	assert_false(m.on_land(Vector2(0, 1500)), "mar")
+	assert_true(m.on_land(m.poi("catedral")), "casco viejo")
+	assert_false(m.on_land(m.island_bounds().position - Vector2(50, 50)), "mar")
+	assert_false(m.on_land(Vector2(2200, 15)), "ría")
 
 
 func test_cada_lugar_conocido_esta_en_tierra() -> void:
@@ -56,19 +57,22 @@ func test_cada_lugar_conocido_esta_en_tierra() -> void:
 
 
 func test_barrio_de_un_punto() -> void:
-	assert_eq(m.district_at(Vector2(-30, 380)), "casco")
-	assert_eq(m.district_at(Vector2(2100, 470)), "aeropuerto")
-	assert_eq(m.district_at(Vector2(-1300, -950)), "")
+	assert_eq(m.district_at(m.poi("catedral")), "casco")
+	assert_eq(m.district_at(m.poi("neones")), "farol")
+	assert_eq(m.district_at(m.poi("bodega")), "")
 
 
 func test_distancia_a_la_calzada() -> void:
 	var a: Vector2 = m.road_start(0)
 	var b: Vector2 = m.road_end(0)
 	assert_lt(m.road_clearance((a + b) / 2.0), 0.0, "en mitad de una calzada")
-	assert_gt(m.road_clearance(Vector2(-1300, -950)), 50.0, "en el campo")
+	assert_gt(m.road_clearance(m.poi("bodega")), 50.0, "en el campo")
 
 
 func test_hay_edificios_en_tierra_y_fuera_de_las_calzadas() -> void:
+	if m.building_count() == 0:
+		pending("los edificios llegan en la fase 5 de M9")
+		return
 	assert_gt(m.building_count(), 1500)
 	var bad: int = 0
 	for i: int in m.building_count():
@@ -79,6 +83,9 @@ func test_hay_edificios_en_tierra_y_fuera_de_las_calzadas() -> void:
 
 
 func test_los_edificios_singulares_estan_cerca_de_su_lugar() -> void:
+	if m.landmarks.is_empty():
+		pending("los edificios singulares llegan en la fase 5 de M9")
+		return
 	var ids: Array[String] = []
 	for lm: Dictionary in m.landmarks:
 		ids.append(str(lm["id"]))

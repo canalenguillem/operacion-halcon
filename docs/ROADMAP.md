@@ -1,6 +1,6 @@
 # Roadmap — Operación Halcón
 
-Hito actual: **M7** (sonido y efectos hechos; falta el arte y la validación del humano). M6 con el código hecho, también pendiente de validar. M1–M5 hechos y validados por el humano (lo probaron también sus alumnos). M0 es el prototipo completo que se hizo de una vez; a partir de aquí se revisa por fases, cada una validada jugando.
+Hito actual: **M9** (mapa nuevo, rama `puerto-brisa`; antes, **M7** (sonido y efectos hechos; falta el arte y la validación del humano). M6 con el código hecho, también pendiente de validar). M1–M5 hechos y validados por el humano (lo probaron también sus alumnos). M0 es el prototipo completo que se hizo de una vez; a partir de aquí se revisa por fases, cada una validada jugando.
 
 Regla: no empezar un hito hasta que el anterior pase `./tools/check.sh` y el humano haya validado lo que hay que probar jugando.
 
@@ -73,6 +73,17 @@ Regla: no empezar un hito hasta que el anterior pase `./tools/check.sh` y el hum
 - [x] Web estática con descargas (`web/`) desplegada en el servidor
 - [x] Contador de descargas por sistema y versión, visible en cada botón (`web/counter/`)
 - [ ] **Humano:** dar de alta `halcon.enguillem.es` en el proxy; descargar y probar el `.exe` en un PC del aula y la app en un Mac
+
+## M9 — Puerto Brisa (mapa nuevo)
+Isla original de ~29 km²: ciudad partida por una ría (casco viejo en una colina, ensanche, torres, barrios obreros, zona roja y zona de droga), valle con embalse en un cañón, sierra, meseta de viñas y pueblos. Rama `puerto-brisa`; el boceto está en `docs/map/boceto_brisa.png`.
+- [x] Fase 1: isla, ría, río, embalse con presa, marismas y relieve (`tools/map/brisa.py` → rejilla de alturas en `city.json`); vías principales con su altura y pendiente máxima por tipo; terreno a la altura de las calzadas con taludes; puentes inclinados; misión recolocada (aeropuerto, base en la llanura del oeste, baterías en Peña Negra y el Cabo Oeste, Isla de los Cuervos); árboles en trozos con distancia de dibujo
+- [ ] **Humano (fase 1):** recorrer la isla vacía en coche y en caza: ¿tamaño, relieve y distancias bien? ¿alguna pendiente o talud raro?
+- [ ] Fase 2: calles de cada barrio (casco medieval, ensanche con chaflanes, colina en curvas, bloques, polígono, chabolas, pueblos), carriles por tipo de vía, rotondas
+- [ ] Fase 3: vías a distinto nivel (pasos elevados, enlaces, viaductos), los tres puentes de la ría, túneles
+- [ ] Fase 4: tren de cercanías que circula (vía, estaciones, pasos a nivel)
+- [ ] Fase 5: edificios por barrio y singulares, mobiliario urbano, zona roja y zona de droga
+- [ ] Fase 6: campo (pinares, viñas, olivos, cañaverales, muros, calas) y rendimiento (trozos y versiones de lejos)
+- [ ] Fase 7: misión ajustada, mapa y GPS, tests y documentación al día
 
 ## Por decidir
 - Policía y tráfico en la ciudad, más misiones, armas en el caza, modo online (skill `juego-online`).
