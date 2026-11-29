@@ -73,7 +73,5 @@ func _run() -> void:
 
 ## Altura de la calzada en `p` (la misma regla que `CityBuilder._y`).
 func _road_y(map: CityMap, i: int, p: Vector2, spans: Array[PackedVector2Array], terrain: Terrain) -> float:
-	for span: PackedVector2Array in spans:
-		if p.distance_to(Geometry2D.get_closest_point_to_segment(p, span[0], span[1])) < 16.0:
-			return map.road_y(i, p) + 0.05
-	return terrain.surface(p)
+	# la calzada se dibuja a la altura de su calle (en puentes y pasos elevados el terreno queda debajo)
+	return map.road_y(i, p) + 0.05 if not spans.is_empty() or terrain != null else 0.0

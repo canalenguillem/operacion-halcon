@@ -14,6 +14,10 @@ var node_y: PackedFloat32Array = PackedFloat32Array()
 var road_a: PackedInt32Array = PackedInt32Array()
 var road_b: PackedInt32Array = PackedInt32Array()
 var road_type: PackedStringArray = PackedStringArray()
+## Calle o vía a la que pertenece cada tramo (barrio, o el nombre de la vía: a7, ap0, paseo_ria…).
+var road_district: PackedStringArray = PackedStringArray()
+## Tramos en túnel (artificial: la vía va en su trinchera con muros y techo).
+var road_tunnel: PackedByteArray = PackedByteArray()
 var road_bridge: Array[bool] = []
 var road_widths: Dictionary = {}
 var sidewalk: float = 3.0
@@ -64,6 +68,8 @@ var c_levels: PackedInt32Array = PackedInt32Array()
 var c_var: PackedInt32Array = PackedInt32Array()
 ## Edificios singulares: {id, kind, pos: Vector2, yaw, w, d}.
 var landmarks: Array[Dictionary] = []
+## Pasos elevados: {at: Vector2, upper: int, lower: int} (índices de calle; la de arriba es una autovía).
+var overpasses: Array[Dictionary] = []
 ## Rotondas y plazas redondas de los pueblos: {center: Vector2, radius: float, plaza: bool}.
 var roundabouts: Array[Dictionary] = []
 
@@ -110,6 +116,8 @@ func _read(d: Dictionary) -> void:
 		road_a.append(int(rd["a"]))
 		road_b.append(int(rd["b"]))
 		road_type.append(str(rd["type"]))
+		road_district.append(str(rd.get("district", "")))
+		road_tunnel.append(1 if bool(rd.get("tunnel", false)) else 0)
 		road_bridge.append(bool(rd["bridge"]))
 	for y: Variant in (d.get("node_y", []) as Array):
 		node_y.append(float(y))
@@ -136,6 +144,9 @@ func _read(d: Dictionary) -> void:
 	for l: Variant in (d.get("lakes", []) as Array):
 		var ld: Dictionary = l as Dictionary
 		lakes.append({"id": str(ld["id"]), "poly": _poly(ld["poly"]), "level": float(ld["level"]), "dam": _poly(ld["dam"])})
+	for o: Variant in (d.get("overpasses", []) as Array):
+		var od: Dictionary = o as Dictionary
+		overpasses.append({"at": _vec(od["at"]), "upper": int(od["upper"]), "lower": int(od["lower"])})
 	for r: Variant in (d.get("roundabouts", []) as Array):
 		var rd: Dictionary = r as Dictionary
 		roundabouts.append({"center": _vec(rd["center"]), "radius": float(rd["radius"]), "plaza": bool(rd.get("plaza", false))})

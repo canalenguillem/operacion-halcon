@@ -609,8 +609,10 @@ def clean_edges(g: L.Graph) -> int:
     return removed
 
 
-def grade_nodes(g: L.Graph, grid: list[list[float]]) -> dict[int, float]:
-    """Altura de cada cruce: la del terreno, corregida para que ningún tramo pase de su pendiente máxima."""
+def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> dict[int, float]:
+    """Altura de cada cruce: la del terreno, corregida para que ningún tramo pase de su pendiente máxima
+    y para que bajo cada paso elevado queden CLEARANCE metros libres (sube la autovía y, un poco, baja
+    la calle de abajo)."""
     adj = g.adjacency()
     y: dict[int, float] = {}
     for n in adj:
@@ -649,6 +651,19 @@ def grade_nodes(g: L.Graph, grid: list[list[float]]) -> dict[int, float]:
                         y[a] -= fix
                         y[b] += fix
                     worst = max(worst, abs(fix))
+            for _x, (ua, ub), tu, (la, lb), tl in over:
+                yu = y[ua] + (y[ub] - y[ua]) * tu
+                yl = y[la] + (y[lb] - y[la]) * tl
+                d = CLEARANCE - (yu - yl)
+                if d > 0.005:
+                    up = d if (la in fixed and lb in fixed) else d * 0.8
+                    for n in (ua, ub):
+                        if n not in fixed:
+                            y[n] += up
+                    for n in (la, lb):
+                        if n not in fixed:
+                            y[n] -= d - up
+                    worst = max(worst, d)
             if worst < 0.005:
                 break
         return worst
@@ -769,6 +784,211 @@ STREETS_JSON = ROOT / "data" / "map" / "streets.json"
 GAP_MAX = 60.0
 
 
+# Vías a distinto nivel: las autovías van en su propio nivel y solo se unen a las demás vías en los
+# enlaces (cruces con avenidas y carreteras, y donde una vía acaba en la autovía); en los demás
+# cruces la autovía pasa por encima con un paso elevado de al menos CLEARANCE metros libres.
+CLEARANCE = 7.0
+LINK_KINDS = {"avenida", "carretera"}
+
+
+class LevelGraph(L.Graph):
+    """Grafo en el que cada cruce es de un nivel: dos puntos cercanos solo se funden si son del mismo."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.level: list[int] = []
+
+    def node_at(self, p: Vec, level: int, snap: float = 4.0) -> int:
+        cx, cz = int(p[0] // 20), int(p[1] // 20)
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for i in self._cell[(cx + dx, cz + dz)]:
+                    if self.level[i] == level and L.dist(self.pos[i], p) < snap:
+                        return i
+        self.pos.append(p)
+        self.level.append(level)
+        self._cell[(cx, cz)].append(len(self.pos) - 1)
+        return len(self.pos) - 1
+
+
+def build_level_graph(streets: list[dict], force: frozenset = frozenset()) -> tuple[LevelGraph, list[tuple[Vec, int, int]]]:
+    """Como layout.build_graph, pero las autovías no se cortan con las calles: esos cruces son pasos
+    elevados (se devuelven: punto y los dos polígonos de calle). Con avenidas y carreteras, y donde una
+    vía acaba sobre la autovía, sí se unen (enlaces)."""
+    segs = []
+    for k, st in enumerate(streets):
+        pts = [tuple(q) for q in st["pts"]]
+        lvl = 1 if st["kind"] == "autovia" else 0
+        for i, (a, b) in enumerate(zip(pts, pts[1:])):
+            if L.dist(a, b) > 0.5:
+                segs.append({"a": a, "b": b, "st": k, "lvl": lvl, "kind": st["kind"], "ts": [0.0, 1.0],
+                             "first": i == 0, "last": i == len(pts) - 2})
+    buckets: dict[tuple[int, int], list[int]] = {}
+    for i, sg in enumerate(segs):
+        x0, x1 = sorted((sg["a"][0], sg["b"][0]))
+        z0, z1 = sorted((sg["a"][1], sg["b"][1]))
+        for cx in range(int(x0 // 100) - 1, int(x1 // 100) + 1):
+            for cz in range(int(z0 // 100) - 1, int(z1 // 100) + 1):
+                buckets.setdefault((cx, cz), []).append(i)
+    seen = set()
+    crossings = []
+    links: list[Vec] = []
+    for idx in buckets.values():
+        for ii in range(len(idx)):
+            for jj in range(ii + 1, len(idx)):
+                i, j = idx[ii], idx[jj]
+                if (i, j) in seen:
+                    continue
+                seen.add((i, j))
+                sa, sb = segs[i], segs[j]
+                if sa["st"] == sb["st"] and abs(i - j) == 1:
+                    continue
+                hit = L.seg_intersection(sa["a"], sa["b"], sb["a"], sb["b"])
+                if not hit:
+                    continue
+                if sa["lvl"] != sb["lvl"]:
+                    low = sb if sa["lvl"] == 1 else sa
+                    tl = hit[1] if sa["lvl"] == 1 else hit[0]
+                    # enlace: con avenidas y carreteras, o si la vía de abajo acaba justo ahí
+                    ln = L.dist(low["a"], low["b"])
+                    ends_here = (low["first"] and tl * ln < 10.0) or (low["last"] and (1 - tl) * ln < 10.0)
+                    if ends_here:  # la vía acaba en la autovía: el trocito que la pasa se quita
+                        if low["first"] and tl * ln < 10.0:
+                            low["lo"] = max(low.get("lo", 0.0), tl)
+                        else:
+                            low["hi"] = min(low.get("hi", 1.0), tl)
+                    x = L.lerp(sa["a"], sa["b"], hit[0])
+                    if low["kind"] not in LINK_KINDS and not ends_here and (round(x[0]), round(x[1])) not in force:
+                        up = sa if sa["lvl"] == 1 else sb
+                        crossings.append((x, up["st"], low["st"]))
+                        continue
+                    links.append(x)
+                sa["ts"].append(hit[0])
+                sb["ts"].append(hit[1])
+    g = LevelGraph()
+    link_cells: dict[tuple[int, int], list[Vec]] = {}
+    for x in links:
+        link_cells.setdefault((int(x[0] // 20), int(x[1] // 20)), []).append(x)
+
+    def level_at(q: Vec, lvl: int) -> int:
+        """En un enlace las dos vías comparten el cruce (nivel 0)."""
+        cx, cz = int(q[0] // 20), int(q[1] // 20)
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                if any(L.dist(q, x) < 4.0 for x in link_cells.get((cx + dx, cz + dz), ())):
+                    return 0
+        return lvl
+
+    for sg in segs:
+        lo, hi = round(sg.get("lo", 0.0), 6), round(sg.get("hi", 1.0), 6)
+        ts = sorted(set(round(t, 6) for t in sg["ts"] if lo <= round(t, 6) <= hi))
+        pts_t = [L.lerp(sg["a"], sg["b"], t) for t in ts]
+        ids = [g.node_at(q, level_at(q, sg["lvl"])) for q in pts_t]
+        st = streets[sg["st"]]
+        if sg["first"]:
+            g.keep.add(ids[0])
+        if sg["last"]:
+            g.keep.add(ids[-1])
+        for a, b in zip(ids, ids[1:]):
+            g.add_edge(a, b, st["kind"], st["district"], st.get("bridge", False))
+    return g, crossings
+
+
+def impossible_crossings(g: L.Graph, over: list[tuple]) -> frozenset:
+    """Pasos elevados que no caben: la calle de abajo y la autovía están unidas por un camino tan corto
+    que no hay sitio para subir CLEARANCE metros con su pendiente. Esos cruces se dejan a nivel."""
+    import heapq
+    adj: dict[int, list[tuple[int, float]]] = {}
+    for (a, b), e in g.edges.items():
+        ln = L.dist(g.pos[a], g.pos[b])
+        adj.setdefault(a, []).append((b, ln))
+        adj.setdefault(b, []).append((a, ln))
+    reach = CLEARANCE / 0.06 * 0.5 + CLEARANCE / 0.12 * 0.5  # la mitad la sube la autovía y la otra la baja la calle
+    out = set()
+    for x, (ua, ub), _tu, (la, lb), _tl in over:
+        dist = {la: 0.0, lb: 0.0}
+        heap = [(0.0, la), (0.0, lb)]
+        hit = False
+        while heap:
+            dd, n = heapq.heappop(heap)
+            if n in (ua, ub):
+                hit = True
+                break
+            if dd > dist.get(n, 1e18) or dd > reach:
+                continue
+            for m, ln in adj.get(n, []):
+                if dd + ln < dist.get(m, 1e18):
+                    dist[m] = dd + ln
+                    heapq.heappush(heap, (dd + ln, m))
+        if hit:
+            out.add((round(x[0]), round(x[1])))
+    return frozenset(out)
+
+
+def crossing_edges(g: L.Graph, crossings: list[tuple[Vec, int, int]]) -> list[tuple]:
+    """Para cada paso elevado: (punto, tramo de arriba, t en él, tramo de abajo, t en él)."""
+    def on_edge(x: Vec, upper: bool):
+        best = None
+        for (a, b), e in g.edges.items():
+            if (e["kind"] == "autovia") != upper:
+                continue
+            pa, pb = g.pos[a], g.pos[b]
+            if min(pa[0], pb[0]) - 1 > x[0] or max(pa[0], pb[0]) + 1 < x[0] or min(pa[1], pb[1]) - 1 > x[1] or max(pa[1], pb[1]) + 1 < x[1]:
+                continue
+            d = L.seg_point_dist(x, pa, pb)
+            if d < 1.0 and (best is None or d < best[0]):
+                ln = L.dist(pa, pb)
+                t = 0.0 if ln < 1e-6 else ((x[0] - pa[0]) * (pb[0] - pa[0]) + (x[1] - pa[1]) * (pb[1] - pa[1])) / ln ** 2
+                best = (d, (a, b), max(0.0, min(1.0, t)))
+        return best
+    out = []
+    for x, _up, _low in crossings:
+        u, lo = on_edge(x, True), on_edge(x, False)
+        if u and lo:
+            out.append((x, u[1], u[2], lo[1], lo[2]))
+    return out
+
+
+# Túneles (artificiales: la vía sigue en su trinchera, con muros y techo): tramos de autovía o
+# carretera que van más de TUNNEL_CUT metros por debajo del terreno natural, lejos de los cruces.
+TUNNEL_CUT = 15.0
+TUNNEL_KINDS = {"autovia", "carretera"}
+
+
+def ys_by_index(used: list[int], node_y: dict[int, float]) -> list[float]:
+    return [node_y[i] for i in used]
+
+
+def mark_tunnels(nodes, roads, ys, grid) -> None:
+    deg: dict[int, int] = {}
+    for r in roads:
+        deg[r["a"]] = deg.get(r["a"], 0) + 1
+        deg[r["b"]] = deg.get(r["b"], 0) + 1
+    count = 0
+    for r in roads:
+        r["tunnel"] = False
+        if r["type"] not in TUNNEL_KINDS or r["bridge"] or deg[r["a"]] > 2 or deg[r["b"]] > 2:
+            continue
+        a, b = nodes[r["a"]], nodes[r["b"]]
+        cuts = [sample(grid, L.lerp(tuple(a), tuple(b), t)) - (ys[r["a"]] + (ys[r["b"]] - ys[r["a"]]) * t) for t in (0.0, 0.5, 1.0)]
+        if min(cuts) > TUNNEL_CUT:
+            r["tunnel"] = True
+            count += 1
+    print(f"{count} tramos en túnel")
+
+
+def overpass_list(g: L.Graph, over: list[tuple]) -> list[dict]:
+    """Pasos elevados para el juego: punto y los índices (en `roads`) del tramo de arriba y el de abajo."""
+    index = {key: i for i, (key, _e) in enumerate(sorted(g.edges.items()))}
+    out, seen = [], set()
+    for x, u, _tu, lo, _tl in over:
+        key = (round(x[0] / 3), round(x[1] / 3))  # el mismo cruce puede salir dos veces (en un vértice)
+        if u in index and lo in index and key not in seen:
+            seen.add(key)
+            out.append({"at": [round(x[0], 1), round(x[1], 1)], "upper": index[u], "lower": index[lo]})
+    return out
+
+
 def load_streets() -> list[dict]:
     """La red de calles de data/map/streets.json: la fuente única (no se genera ni se limpia sola)."""
     return json.loads(STREETS_JSON.read_text(encoding="utf-8"))["streets"]
@@ -876,20 +1096,24 @@ def main() -> None:
     grid = build_relief()
     print("calles…")
     streets = load_streets()
-    for st in streets:
-        L.add([tuple(q) for q in st["pts"]], st["kind"], st["district"], True, st.get("bridge", False))
-    g = L.build_graph()
-    L.contract_short(g, 2.0)
+    g, crossings = build_level_graph(streets)
+    forced = impossible_crossings(g, crossing_edges(g, crossings))
+    if forced:
+        g, crossings = build_level_graph(streets, forced)
+        print(f"{len(forced)} cruces con la autovía a nivel (no cabe el paso elevado)")
     removed = clean_edges(g)
     loose = len(g.edges)
     L.largest_component(g)
     loose -= len(g.edges)
     problems = street_report(g, streets)
+    over = crossing_edges(g, crossings)
+    print(f"{len(over)} pasos elevados")
     if removed or loose:
         print(f"AVISO: {removed} tramos sobre agua o recintos y {loose} sueltos de la red: corrige streets.json")
-    node_y = grade_nodes(g, grid)
+    node_y = grade_nodes(g, grid, over)
     used = sorted({i for key in g.edges for i in key})
     nodes, roads = L.compact(g)
+    mark_tunnels(nodes, roads, ys_by_index(used, node_y), grid)
     print("edificios…")
     buildings = place_district_buildings(nodes, roads)
     ys = [round(node_y[i], 2) for i in used]
@@ -924,6 +1148,7 @@ def main() -> None:
         "buildings": buildings,
         "dead_ends": [[float(q[0]), float(q[1])] for st in streets for k, q in ((-1, st["pts"][-1]), (0, st["pts"][0]))
                       if st.get("end" if k == -1 else "start") == "saco"],
+        "overpasses": overpass_list(g, over),
         "roundabouts": [{"center": [float(c[0]), float(c[1])], "radius": r} for c, r in ROUNDABOUTS]
         + [{"center": [float(c[0]), float(c[1])], "radius": TOWN_PLAZA_R, "plaza": True} for _t, c, _n in TOWNS],
         "containers_format": ["x", "z", "yaw", "pisos", "variante"],

@@ -90,7 +90,31 @@ func build() -> void:
 			if paved[k] == 1:  # bajo las calles, a la altura de la más baja (no asoma por ninguna)
 				heights[k] = minf(heights[k], map.paved_height(Vector2(x, z), 0.5))
 	_flatten_roundabouts()
+	_dig_underpasses()
 	_smooth(SMOOTH_PASSES)
+
+
+## Bajo cada paso elevado, el suelo queda a la altura de la calle de abajo hasta una celda más allá
+## de su acera (si no, el talud del terraplén se mete en los carriles; los muros tapan el escalón).
+func _dig_underpasses() -> void:
+	for o: Dictionary in map.overpasses:
+		var x: Vector2 = o["at"]
+		var up: int = o["upper"]
+		var lo: int = o["lower"]
+		var reach_lo: float = map.width(lo) / 2.0 + map.sidewalk + CELL * 1.2
+		var reach_up: float = map.width(up) / 2.0 + map.sidewalk + CELL * 1.5
+		var r: float = reach_lo + reach_up + CELL * 3.0
+		for row: int in range(maxi(0, floori((x.y - r - origin.y) / CELL)), mini(rows, ceili((x.y + r - origin.y) / CELL) + 1)):
+			for col: int in range(maxi(0, floori((x.x - r - origin.x) / CELL)), mini(cols, ceili((x.x + r - origin.x) / CELL) + 1)):
+				var k: int = row * cols + col
+				if land[k] == 0:
+					continue
+				var p := Vector2(origin.x + col * CELL, origin.y + row * CELL)
+				var ql: Vector2 = Geometry2D.get_closest_point_to_segment(p, map.road_start(lo), map.road_end(lo))
+				var qu: Vector2 = Geometry2D.get_closest_point_to_segment(p, map.road_start(up), map.road_end(up))
+				if p.distance_to(ql) < reach_lo and p.distance_to(qu) < reach_up:
+					heights[k] = minf(heights[k], map.road_y(lo, ql))
+					paved[k] = 1
 
 
 ## Dentro de las rotondas y las plazas el suelo queda a la altura de su anillo (si no, asoma por

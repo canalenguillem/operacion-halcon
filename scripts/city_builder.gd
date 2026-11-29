@@ -89,6 +89,8 @@ func build(ground_material: Material) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	_build_bridges()
+	_build_overpasses()
+	_build_tunnels()
 
 
 # ---------------------------------------------------------------- suelo y agua
@@ -419,6 +421,265 @@ func _build_bridges() -> void:
 			_deck(i, span[0], span[1], w)
 		for span: PackedVector2Array in bridge_spans(map, a, b, 0.0):
 			_railings(i, span[0], span[1], w)
+	_build_bridge_styles()
+
+
+## Estilo de cada puente de la ría (por la calle que lo cruza): el Puente Nuevo es atirantado, el de
+## Hierro de celosía, el Viejo de piedra con pilas y el de la Bocana colgante.
+const BRIDGE_STYLES: Dictionary = {"a7": "atirantado", "puente_hierro": "hierro", "puente_viejo": "piedra", "ap0": "colgante"}
+const STEEL: Color = Color(0.42, 0.45, 0.48)
+const BRIDGE_RED: Color = Color(0.68, 0.2, 0.15)
+const STONE: Color = Color(0.66, 0.6, 0.5)
+
+
+func _build_bridge_styles() -> void:
+	var groups: Dictionary = {}  # estilo → [[calle, desde, hasta], ...] de los tramos sobre la ría
+	for i: int in map.road_count():
+		if not map.road_bridge[i] or not BRIDGE_STYLES.has(map.road_district[i]):
+			continue
+		for span: PackedVector2Array in bridge_spans(map, map.road_start(i), map.road_end(i), 0.0):
+			if span[0].distance_to(span[1]) < 1.0:
+				continue
+			var style: String = BRIDGE_STYLES[map.road_district[i]]
+			if not groups.has(style):
+				groups[style] = []
+			(groups[style] as Array).append([i, span[0], span[1]])
+	for style: String in groups:
+		var pieces: Array = groups[style]
+		# los dos extremos del puente: los puntos más alejados entre sí
+		var pts: Array[Vector2] = []
+		for pc: Array in pieces:
+			pts.append(pc[1] as Vector2)
+			pts.append(pc[2] as Vector2)
+		var a: Vector2 = pts[0]
+		var b: Vector2 = pts[0]
+		for q: Vector2 in pts:
+			if q.distance_to(pts[0]) > b.distance_to(pts[0]):
+				b = q
+		for q: Vector2 in pts:
+			if q.distance_to(b) > a.distance_to(b):
+				a = q
+		var road: int = int((pieces[0] as Array)[0])
+		var w: float = map.width(road) + map.sidewalk * 2.0
+		match style:
+			"atirantado":
+				_cable_stayed(road, a, b, w)
+			"colgante":
+				_suspension(road, a, b, w)
+			"hierro":
+				_truss(road, a, b, w)
+			"piedra":
+				_stone(road, a, b, w)
+
+
+## Altura de la calzada del puente en `p` (el tramo de puente más cercano).
+func _bridge_y(p: Vector2) -> float:
+	var near: Array = map.closest_road(p, 40.0)
+	return map.road_y(int(near[0]), near[1] as Vector2) if not near.is_empty() else 2.0
+
+
+## Viga de `p` a `q` (en 3D) de grosor `t`.
+func _beam(p: Vector3, q: Vector3, t: float, color: Color) -> void:
+	var d: Vector3 = q - p
+	var l: float = d.length()
+	if l < 0.1:
+		return
+	var rot := Vector3(-asin(clampf(d.y / l, -1.0, 1.0)), atan2(d.x, d.z), 0)
+	Build.box(parent, Vector3(t, t, l), (p + q) / 2.0, color, false, rot)
+
+
+func _cable_stayed(_road: int, a: Vector2, b: Vector2, w: float) -> void:
+	var mid: Vector2 = (a + b) / 2.0
+	var dir: Vector2 = (b - a).normalized()
+	var y: float = _bridge_y(mid)
+	var top := Vector3(mid.x, y + 48.0, mid.y)
+	Build.box(parent, Vector3(3.0, 50.0, 4.0), Vector3(mid.x, y + 23.0, mid.y), Color(0.85, 0.85, 0.82), true, Vector3(0, atan2(dir.x, dir.y), 0))
+	var half: float = a.distance_to(b) / 2.0
+	for k: int in range(1, 6):
+		for sgn: float in [-1.0, 1.0]:
+			var at: Vector2 = mid + dir * sgn * half * 0.9 * k / 5.0
+			for side: float in [-1.0, 1.0]:
+				var foot: Vector2 = at + dir.orthogonal() * side * (w / 2.0 - 0.4)
+				_beam(top - Vector3(0, 6.0 - k, 0), Vector3(foot.x, _bridge_y(at) + 0.8, foot.y), 0.18, Color(0.92, 0.92, 0.9))
+
+
+func _suspension(_road: int, a: Vector2, b: Vector2, w: float) -> void:
+	var dir: Vector2 = (b - a).normalized()
+	var nrm: Vector2 = dir.orthogonal()
+	var l: float = a.distance_to(b)
+	var towers: Array[Vector2] = [a + dir * l * 0.18, b - dir * l * 0.18]
+	var h: float = 42.0
+	for t: Vector2 in towers:
+		var y: float = _bridge_y(t)
+		for side: float in [-1.0, 1.0]:
+			var leg: Vector2 = t + nrm * side * (w / 2.0 + 1.2)
+			Build.box(parent, Vector3(2.2, h + 8.0, 2.2), Vector3(leg.x, y + h / 2.0 - 4.0, leg.y), BRIDGE_RED, true)
+		_beam(Vector3(t.x, y + h - 2.0, t.y) + Vector3(nrm.x, 0, nrm.y) * (w / 2.0 + 1.2), Vector3(t.x, y + h - 2.0, t.y) - Vector3(nrm.x, 0, nrm.y) * (w / 2.0 + 1.2), 1.6, BRIDGE_RED)
+		_beam(Vector3(t.x, y + 10.0, t.y) + Vector3(nrm.x, 0, nrm.y) * (w / 2.0 + 1.2), Vector3(t.x, y + 10.0, t.y) - Vector3(nrm.x, 0, nrm.y) * (w / 2.0 + 1.2), 1.2, BRIDGE_RED)
+	# cables principales: de anclaje a torre, colgando entre las torres, y péndolas
+	for side: float in [-1.0, 1.0]:
+		var off := Vector3(nrm.x, 0, nrm.y) * side * (w / 2.0 + 1.2)
+		var prev: Vector3 = Vector3(a.x, _bridge_y(a) + 1.0, a.y) + off
+		var n: int = 16
+		for k: int in range(1, n + 1):
+			var t: float = float(k) / n
+			var p: Vector2 = a.lerp(b, t)
+			var y: float = _bridge_y(p)
+			var cable: float
+			if t <= 0.18:
+				cable = lerpf(1.0, h - 1.0, t / 0.18)
+			elif t >= 0.82:
+				cable = lerpf(h - 1.0, 1.0, (t - 0.82) / 0.18)
+			else:
+				var u: float = (t - 0.5) / 0.32
+				cable = 4.0 + (h - 5.0) * u * u
+			var cur: Vector3 = Vector3(p.x, y + cable, p.y) + off
+			_beam(prev, cur, 0.5, BRIDGE_RED)
+			if t > 0.2 and t < 0.8:
+				_beam(Vector3(p.x, y + 0.8, p.y) + off, cur, 0.12, BRIDGE_RED)
+			prev = cur
+
+
+func _truss(_road: int, a: Vector2, b: Vector2, w: float) -> void:
+	var dir: Vector2 = (b - a).normalized()
+	var nrm: Vector2 = dir.orthogonal()
+	var l: float = a.distance_to(b)
+	var bays: int = maxi(2, int(l / 12.0))
+	for side: float in [-1.0, 1.0]:
+		var off := Vector3(nrm.x, 0, nrm.y) * side * (w / 2.0 + 0.3)
+		for k: int in bays:
+			var p0: Vector2 = a.lerp(b, float(k) / bays)
+			var p1: Vector2 = a.lerp(b, float(k + 1) / bays)
+			var lo0 := Vector3(p0.x, _bridge_y(p0) + 0.5, p0.y) + off
+			var lo1 := Vector3(p1.x, _bridge_y(p1) + 0.5, p1.y) + off
+			var hi0: Vector3 = lo0 + Vector3(0, 8.0, 0)
+			var hi1: Vector3 = lo1 + Vector3(0, 8.0, 0)
+			_beam(hi0, hi1, 0.6, STEEL)  # cordón de arriba
+			_beam(lo0, hi0, 0.45, STEEL)  # montante
+			_beam(lo0 if k % 2 == 0 else hi0, hi1 if k % 2 == 0 else lo1, 0.4, STEEL)  # diagonal
+		var end: Vector2 = b
+		_beam(Vector3(end.x, _bridge_y(end) + 0.5, end.y) + off, Vector3(end.x, _bridge_y(end) + 8.5, end.y) + off, 0.45, STEEL)
+	# arriostramiento por arriba, cada dos tramos
+	for k: int in range(0, bays + 1, 2):
+		var p: Vector2 = a.lerp(b, float(k) / bays)
+		var y: float = _bridge_y(p) + 8.5
+		_beam(Vector3(p.x, y, p.y) + Vector3(nrm.x, 0, nrm.y) * (w / 2.0 + 0.3), Vector3(p.x, y, p.y) - Vector3(nrm.x, 0, nrm.y) * (w / 2.0 + 0.3), 0.35, STEEL)
+
+
+func _stone(_road: int, a: Vector2, b: Vector2, w: float) -> void:
+	var dir: Vector2 = (b - a).normalized()
+	var l: float = a.distance_to(b)
+	var piers: int = maxi(1, int(l / 28.0))
+	for k: int in range(1, piers + 1):
+		var p: Vector2 = a.lerp(b, float(k) / (piers + 1))
+		var y: float = _bridge_y(p)
+		Build.box(parent, Vector3(w + 1.0, y - FLOOR_Y, 4.0), Vector3(p.x, (y + FLOOR_Y) / 2.0 - 1.0, p.y), STONE, true, Vector3(0, atan2(dir.x, dir.y), 0))
+	for side: float in [-1.0, 1.0]:  # pretiles de piedra
+		var off: Vector2 = dir.orthogonal() * side * (w / 2.0 - 0.1)
+		var y0: float = _bridge_y(a)
+		var y1: float = _bridge_y(b)
+		_beam(Vector3(a.x + off.x, y0 + 0.6, a.y + off.y), Vector3(b.x + off.x, y1 + 0.6, b.y + off.y), 0.9, STONE)
+
+
+## Pasos elevados: tablero (con colisión, para que el coche no caiga al hueco del terreno), muros a
+## los dos lados de la calle de abajo y pilas.
+const OVERPASS_MARGIN: float = 12.0
+const ABUTMENT: Color = Color(0.62, 0.6, 0.56)
+
+
+func _build_overpasses() -> void:
+	for o: Dictionary in map.overpasses:
+		var x: Vector2 = o["at"]
+		var up: int = o["upper"]
+		var lo: int = o["lower"]
+		var ud: Vector2 = (map.road_end(up) - map.road_start(up)).normalized()
+		var ld: Vector2 = (map.road_end(lo) - map.road_start(lo)).normalized()
+		var sin_a: float = maxf(0.5, absf(ud.cross(ld)))  # cruces en ángulo: el hueco es más largo
+		var lower_w: float = map.width(lo) + map.sidewalk * 2.0
+		var upper_w: float = map.width(up) + map.sidewalk * 2.0
+		var half_span: float = lower_w / sin_a / 2.0 + OVERPASS_MARGIN
+		for piece: Array in _road_window(up, x, half_span):
+			_deck(int(piece[0]), piece[1] as Vector2, piece[2] as Vector2, upper_w)
+		var y_up: float = map.road_y(up, x)
+		var y_lo: float = map.road_y(lo, x)
+		var wall_len: float = upper_w / sin_a + 4.0
+		for s: float in [-1.0, 1.0]:
+			var c: Vector2 = x + ld.orthogonal() * s * (lower_w / 2.0 + 0.6)
+			var h: float = y_up - y_lo - 1.0
+			Build.box(parent, Vector3(0.8, h, wall_len), Vector3(c.x, y_lo + h / 2.0, c.y), ABUTMENT, true, Vector3(0, atan2(ld.x, ld.y), 0))
+
+
+## Túneles artificiales: muros a los dos lados y techo sobre cada tramo en túnel; en las bocas
+## (donde el tramo siguiente ya no va en túnel), un frontal de hormigón.
+const TUNNEL_HEIGHT: float = 7.5
+const TUNNEL_CONCRETE: Color = Color(0.6, 0.58, 0.54)
+
+
+func _build_tunnels() -> void:
+	for i: int in map.road_count():
+		if map.road_tunnel[i] == 0:
+			continue
+		var a: Vector2 = map.road_start(i)
+		var b: Vector2 = map.road_end(i)
+		var d: Vector2 = b - a
+		var run: float = d.length()
+		if run < 0.5:
+			continue
+		var ya: float = map.road_y(i, a)
+		var yb: float = map.road_y(i, b)
+		var pitch: float = -atan2(yb - ya, run)
+		var yaw: float = atan2(d.x, d.y)
+		var length: float = Vector2(run, yb - ya).length() + 0.6  # un poco de solape entre tramos
+		var w: float = map.width(i) + map.sidewalk * 2.0
+		var mid: Vector2 = (a + b) / 2.0
+		var ym: float = (ya + yb) / 2.0
+		for s: float in [-1.0, 1.0]:
+			var c: Vector2 = mid + (d / run).orthogonal() * s * (w / 2.0 + 0.5)
+			Build.box(parent, Vector3(1.0, TUNNEL_HEIGHT, length), Vector3(c.x, ym + TUNNEL_HEIGHT / 2.0, c.y), TUNNEL_CONCRETE, true, Vector3(pitch, yaw, 0))
+		Build.box(parent, Vector3(w + 2.0, 1.0, length), Vector3(mid.x, ym + TUNNEL_HEIGHT + 0.5, mid.y), TUNNEL_CONCRETE.darkened(0.15), true, Vector3(pitch, yaw, 0))
+		# encima, tierra con hierba: desde arriba se ve como la ladera que tapa el túnel
+		Build.box(parent, Vector3(w + 1.0, 0.3, length), Vector3(mid.x, ym + TUNNEL_HEIGHT + 1.15, mid.y), Color(0.3, 0.42, 0.2), false, Vector3(pitch, yaw, 0))
+		for end: int in [map.road_a[i], map.road_b[i]]:  # boca del túnel
+			var open: bool = true
+			for j: int in map.edges_at(end):
+				if j != i and map.road_tunnel[j] == 1:
+					open = false
+			if open:
+				var p: Vector2 = map.nodes[end]
+				Build.box(parent, Vector3(w + 6.0, 4.0, 1.5), Vector3(p.x, map.road_y(i, p) + TUNNEL_HEIGHT + 2.0, p.y), TUNNEL_CONCRETE, true, Vector3(0, yaw, 0))
+
+
+## Trozos de calle a menos de `half` metros (a lo largo de ella) del punto `x` de la calle `i`,
+## siguiendo los tramos que la continúan: [[calle, desde, hasta], ...]. Un tablero recto más largo
+## que un tramo se saldría de la calzada en las curvas.
+func _road_window(i: int, x: Vector2, half: float) -> Array:
+	var out: Array = []
+	var a: Vector2 = map.road_start(i)
+	var b: Vector2 = map.road_end(i)
+	var t: float = a.distance_to(x)
+	var len_i: float = a.distance_to(b)
+	out.append([i, a.lerp(b, maxf(0.0, t - half) / len_i), a.lerp(b, minf(len_i, t + half) / len_i)])
+	for side: int in [0, 1]:
+		var left: float = half - (t if side == 0 else len_i - t)
+		var node: int = map.road_a[i] if side == 0 else map.road_b[i]
+		var cur: int = i
+		while left > 0.5:
+			var nxt: int = -1
+			for j: int in map.edges_at(node):
+				if j != cur and map.road_type[j] == map.road_type[i]:
+					nxt = j
+					break
+			if nxt < 0:
+				break
+			var far: int = map.road_b[nxt] if map.road_a[nxt] == node else map.road_a[nxt]
+			var p0: Vector2 = map.nodes[node]
+			var p1: Vector2 = map.nodes[far]
+			var l: float = p0.distance_to(p1)
+			out.append([nxt, p0, p0.lerp(p1, minf(1.0, left / l))])
+			left -= l
+			cur = nxt
+			node = far
+	return out
 
 
 ## Tramos de la recta a-b que van sobre el agua (fuera de la isla o sobre el río), alargados
