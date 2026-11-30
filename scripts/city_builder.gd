@@ -57,6 +57,8 @@ var _level: bool = false
 ## Calle que se está dibujando (para la altura del tablero de los puentes).
 var _road: int = -1
 var _river: PackedVector2Array
+## Extremos de los tableros (puentes y pasos elevados): [punto, cara de arriba (y), hacia fuera, ancho].
+var _deck_ends: Array = []
 
 
 func _init(m: CityMap, t: Terrain, p: Node3D) -> void:
@@ -90,6 +92,7 @@ func build(ground_material: Material) -> void:
 	parent.add_child(mi)
 	_build_bridges()
 	_build_overpasses()
+	_build_deck_ramps()
 	_build_tunnels()
 
 
@@ -489,18 +492,26 @@ func _beam(p: Vector3, q: Vector3, t: float, color: Color) -> void:
 
 
 func _cable_stayed(_road: int, a: Vector2, b: Vector2, w: float) -> void:
+	# pilono en H: una pata a cada lado, por fuera del tablero (en la mediana no cabe), unidas arriba
 	var mid: Vector2 = (a + b) / 2.0
 	var dir: Vector2 = (b - a).normalized()
+	var nrm: Vector2 = dir.orthogonal()
 	var y: float = _bridge_y(mid)
-	var top := Vector3(mid.x, y + 48.0, mid.y)
-	Build.box(parent, Vector3(3.0, 50.0, 4.0), Vector3(mid.x, y + 23.0, mid.y), Color(0.85, 0.85, 0.82), true, Vector3(0, atan2(dir.x, dir.y), 0))
+	var yaw: float = atan2(dir.x, dir.y)
+	var white := Color(0.85, 0.85, 0.82)
 	var half: float = a.distance_to(b) / 2.0
-	for k: int in range(1, 6):
-		for sgn: float in [-1.0, 1.0]:
-			var at: Vector2 = mid + dir * sgn * half * 0.9 * k / 5.0
-			for side: float in [-1.0, 1.0]:
-				var foot: Vector2 = at + dir.orthogonal() * side * (w / 2.0 - 0.4)
+	for side: float in [-1.0, 1.0]:
+		var leg: Vector2 = mid + nrm * side * (w / 2.0 + 1.6)
+		Build.box(parent, Vector3(2.2, 56.0, 3.5), Vector3(leg.x, y + 20.0, leg.y), white, true, Vector3(0, yaw, 0))
+		var top := Vector3(leg.x, y + 46.0, leg.y)
+		for k: int in range(1, 6):
+			for sgn: float in [-1.0, 1.0]:
+				var at: Vector2 = mid + dir * sgn * half * 0.9 * k / 5.0
+				var foot: Vector2 = at + nrm * side * (w / 2.0 - 0.2)
 				_beam(top - Vector3(0, 6.0 - k, 0), Vector3(foot.x, _bridge_y(at) + 0.8, foot.y), 0.18, Color(0.92, 0.92, 0.9))
+	var l: Vector2 = mid + nrm * (w / 2.0 + 1.6)
+	var r: Vector2 = mid - nrm * (w / 2.0 + 1.6)
+	_beam(Vector3(l.x, y + 47.0, l.y), Vector3(r.x, y + 47.0, r.y), 2.0, white)
 
 
 func _suspension(_road: int, a: Vector2, b: Vector2, w: float) -> void:
@@ -597,15 +608,26 @@ func _build_overpasses() -> void:
 		var sin_a: float = maxf(0.5, absf(ud.cross(ld)))  # cruces en ángulo: el hueco es más largo
 		var lower_w: float = map.width(lo) + map.sidewalk * 2.0
 		var upper_w: float = map.width(up) + map.sidewalk * 2.0
-		var half_span: float = lower_w / sin_a / 2.0 + OVERPASS_MARGIN
+		# el tablero cubre todo el suelo que `Terrain._dig_underpasses` rebaja (hasta una celda y pico
+		# más allá de la acera de abajo) y una celda más, porque la malla ya baja desde el vértice
+		# anterior: si no, el coche se hunde antes del tablero y choca con su canto
+		var dig_sin: float = maxf(0.3, absf(ud.cross(ld)))
+		var half_span: float = maxf(lower_w / sin_a / 2.0 + OVERPASS_MARGIN, (lower_w / 2.0 + Terrain.CELL * 1.2) / dig_sin + Terrain.CELL + 2.0)
 		for piece: Array in _road_window(up, x, half_span):
 			_deck(int(piece[0]), piece[1] as Vector2, piece[2] as Vector2, upper_w)
 		var y_up: float = map.road_y(up, x)
 		var y_lo: float = map.road_y(lo, x)
 		var wall_len: float = upper_w / sin_a + 4.0
+		# el muro queda bajo el tablero en todo su largo: en cruces oblicuos se alarga mucho por
+		# debajo de la vía de arriba, que puede ir bajando (y el muro asomaría por la calzada)
+		var y_top: float = y_up
+		for piece: Array in _road_window(up, x, wall_len / 2.0 + 2.0):
+			y_top = minf(y_top, minf(map.road_y(int(piece[0]), piece[1] as Vector2), map.road_y(int(piece[0]), piece[2] as Vector2)))
+		var h: float = y_top - y_lo - 1.3
+		if h < 0.5:
+			continue
 		for s: float in [-1.0, 1.0]:
 			var c: Vector2 = x + ld.orthogonal() * s * (lower_w / 2.0 + 0.6)
-			var h: float = y_up - y_lo - 1.0
 			Build.box(parent, Vector3(0.8, h, wall_len), Vector3(c.x, y_lo + h / 2.0, c.y), ABUTMENT, true, Vector3(0, atan2(ld.x, ld.y), 0))
 
 
@@ -718,6 +740,40 @@ func _deck(i: int, a: Vector2, b: Vector2, w: float) -> void:
 	var top := Vector3(mid.x, (ya + yb) / 2.0 + DECK_TOP, mid.y)
 	var center: Vector3 = top + Basis.from_euler(rot) * Vector3(0, -0.6, 0)
 	Build.box(parent, Vector3(w, 1.2, Vector2(d.length(), yb - ya).length()), center, Color(0.6, 0.58, 0.54), true, rot)
+	var dir: Vector2 = d.normalized()
+	_deck_ends.append([a, ya + DECK_TOP, -dir, w])
+	_deck_ends.append([b, yb + DECK_TOP, dir, w])
+
+
+## Rampas de entrada a los tableros: el terreno (rejilla de 10 m) puede quedar unos centímetros por
+## debajo de la calzada en los estribos y el canto del tablero haría de bordillo. Cada rampa baja
+## desde el tablero hasta DECK_RAMP_DROP por debajo, así el coche sube desde cualquier altura
+## intermedia. Solo en los extremos libres: donde se junta con otra pieza de tablero sobresaldría.
+func _build_deck_ramps() -> void:
+	for e: Array in _deck_ends:
+		var p: Vector2 = e[0]
+		var joined: bool = false
+		for o: Array in _deck_ends:
+			if o != e and (o[0] as Vector2).distance_to(p) < 1.5:
+				joined = true
+				break
+		if joined:
+			continue
+		var out: Vector2 = p + (e[2] as Vector2) * DECK_RAMP
+		_slab(Vector3(p.x, float(e[1]), p.y), Vector3(out.x, float(e[1]) - DECK_RAMP_DROP, out.y), float(e[3]))
+
+
+## Largo de las rampas de entrada a los tableros y cuánto bajan.
+const DECK_RAMP: float = 7.0
+const DECK_RAMP_DROP: float = 0.6
+
+
+## Losa de 0,6 m de grosor con colisión cuya cara de arriba va de `p` a `q` (de `w` de ancho).
+func _slab(p: Vector3, q: Vector3, w: float) -> void:
+	var d := Vector2(q.x - p.x, q.z - p.z)
+	var rot := Vector3(-atan2(q.y - p.y, d.length()), atan2(d.x, d.y), 0)
+	var center: Vector3 = (p + q) / 2.0 + Basis.from_euler(rot) * Vector3(0, -0.3, 0)
+	Build.box(parent, Vector3(w, 0.6, (q - p).length()), center, Color(0.6, 0.58, 0.54), true, rot)
 
 
 ## Barandillas, solo sobre el agua: así no cortan las calles que llegan a la orilla.

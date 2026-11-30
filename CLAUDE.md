@@ -35,6 +35,7 @@ godot --path . -- --fps                                 # imprime fps y llamadas
 godot --path . -- --hour=22 --cine=250,500,700,220      # hora del día y vista aérea girando (x,z,radio,altura)
 godot --headless --path . -s res://tools/road_audit.gd  # obstáculos y postes sobre las calzadas
 godot --headless --fixed-fps 60 --path . -s res://tools/drive_tour.gd -- --from=0 --to=600   # conduce el coche por cada calle y anota choques, atascos y saltos
+godot --path . --resolution 1280x720 --fixed-fps 30 --write-movie /ruta/paseo.avi -s res://tools/drive_film.gd -- --via=plaza_mayor,museo,bocana --hour=11   # vídeo de un paseo en coche por la ruta (ids de puntos de interés)
 python tools/map/brisa.py                               # regenera el mapa de Puerto Brisa (data/map/city.json) y docs/map/plano.png; las calles salen de data/map/streets.json (a mano)
 python tools/map/boceto_brisa.py && python tools/map/relieve.py   # el boceto y el mapa del relieve (docs/map/)
 ./tools/export.sh                                       # ejecutables de Linux, Windows y macOS en build/ (necesita las plantillas de exportación)
