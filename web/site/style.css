@@ -12,6 +12,7 @@ h1 { margin: 0; font-size: clamp(2.2rem, 7vw, 4rem); letter-spacing: 0.04em; tex
 .version, .sha { color: var(--muted); font-size: 0.85rem; }
 .sha { overflow-wrap: anywhere; }
 .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; margin: 24px 0; }
+.shots img:first-child { grid-column: 1 / -1; }
 .shots img { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--line); display: block; }
 section { margin: 36px 0; }
 h2 { color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
