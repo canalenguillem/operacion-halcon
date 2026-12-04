@@ -8,3 +8,4 @@ web/.env
 # Plan de trabajo local (no se sube)
 PLAN_MEJORAS.md
 __pycache__/
+*.pyc
