@@ -1,21 +1,16 @@
 class_name Sfx
 extends Node
-## Sonido: efectos sueltos, bucles (motores, alarma, aviso de misil) y música.
+## Sonido: efectos sueltos y bucles (motores, alarma, aviso de misil). La música va en `Music`.
 ## Los archivos están en `assets/audio/` (ver `docs/CREDITS.md`).
 
 const SFX_DIR: String = "res://assets/audio/sfx/"
-const MUSIC_PATH: String = "res://assets/audio/music/mission.ogg"
 const ONE_SHOTS: Array[String] = ["pistol", "rifle", "explosion", "launch", "flare", "hit", "door", "click", "win", "fail"]
 const LOOPS: Array[String] = ["car_engine", "jet_engine", "alarm", "missile_warning"]
 const BUS_SFX: StringName = &"SFX"
 const BUS_MUSIC: StringName = &"Music"
 
-## Segundo por el que iba la música, para que no vuelva a empezar al reiniciar la misión.
-static var music_position: float = 0.0
-
 var _streams: Dictionary[String, AudioStream] = {}
 var _loops: Dictionary[String, AudioStreamPlayer] = {}
-var _music: AudioStreamPlayer
 
 
 ## Crea los buses «SFX» y «Music» si no existen.
@@ -65,18 +60,9 @@ func _ready() -> void:
 		p.bus = BUS_SFX
 		add_child(p)
 		_loops[n] = p
-	var music: AudioStreamOggVorbis = load(MUSIC_PATH) as AudioStreamOggVorbis
-	music.loop = true
-	_music = AudioStreamPlayer.new()
-	_music.stream = music
-	_music.bus = BUS_MUSIC
-	add_child(_music)
-	_music.play(music_position)
 
 
 func _exit_tree() -> void:
-	music_position = _music.get_playback_position()
-	_music.stop()
 	for n: String in _loops:
 		_loops[n].stop()
 

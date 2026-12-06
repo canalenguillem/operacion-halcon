@@ -10,6 +10,7 @@ extends Node3D
 var mission: MissionState = MissionState.new()
 var world: World
 var sfx: Sfx
+var music: Music
 var camera: CameraRig
 var driving: Driving
 var combat: Combat
@@ -61,6 +62,8 @@ func _ready() -> void:
 	world.build()
 	sfx = Sfx.new()
 	add_child(sfx)
+	music = Music.new()
+	add_child(music)
 
 	effects = _system(Effects.new()) as Effects
 	driving = _system(Driving.new()) as Driving

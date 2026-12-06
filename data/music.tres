@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="MusicData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/music_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+menu = Array[String](["res://assets/audio/music/mission.ogg"])
+city = Array[String](["res://assets/audio/music/mission.ogg"])
+base = Array[String](["res://assets/audio/music/mission.ogg"])
+escape = Array[String](["res://assets/audio/music/mission.ogg"])
+win = Array[String]([])
+lose = Array[String]([])
+crossfade = 2.0
+city_gap = 4.0

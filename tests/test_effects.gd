@@ -50,7 +50,6 @@ func test_la_alarma_se_oye_a_tope_cerca_y_nada_lejos() -> void:
 func test_existen_todos_los_archivos_de_sonido() -> void:
 	for n: String in Sfx.ONE_SHOTS + Sfx.LOOPS:
 		assert_true(ResourceLoader.exists(Sfx.SFX_DIR + n + ".ogg"), "falta %s.ogg" % n)
-	assert_true(ResourceLoader.exists(Sfx.MUSIC_PATH))
 
 
 func test_el_volumen_cero_silencia_el_bus() -> void:

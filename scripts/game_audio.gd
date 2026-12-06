@@ -1,6 +1,7 @@
 class_name GameAudio
 extends Node
-## Ajusta cada fotograma los bucles de sonido según el juego: motores, alarma de la base y aviso de misil.
+## Ajusta cada fotograma los bucles de sonido según el juego (motores, alarma de la base y aviso de misil)
+## y la música según el momento de la partida.
 
 var main: Main
 
@@ -21,3 +22,5 @@ func tick() -> void:
 	var alarm: bool = main.mission.base_alert and not main.game_over and base_dist < 1500.0
 	sfx.set_loop("alarm", alarm, Sfx.fade_db(base_dist, 400.0, 1500.0) - 16.0)
 	sfx.set_loop("missile_warning", not main.game_over and main.air_defense.nearest_missile() < 1e8, -8.0)
+	var in_menu: bool = main.camera.cinematic and not main.hud.visible
+	main.music.set_mood(MusicLogic.mood_for(in_menu, main.mission.stage, main.game_over))
