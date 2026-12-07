@@ -6,9 +6,9 @@
 script = ExtResource("1")
 menu = Array[String](["res://assets/audio/music/mission.ogg"])
 city = Array[String](["res://assets/audio/music/mission.ogg"])
-base = Array[String](["res://assets/audio/music/mission.ogg"])
-escape = Array[String](["res://assets/audio/music/mission.ogg"])
-win = Array[String]([])
-lose = Array[String]([])
+base = Array[String](["res://assets/audio/music/base.ogg"])
+escape = Array[String](["res://assets/audio/music/escape_1.ogg", "res://assets/audio/music/escape_2.ogg"])
+win = Array[String](["res://assets/audio/music/win.ogg"])
+lose = Array[String](["res://assets/audio/music/lose.ogg"])
 crossfade = 2.0
 city_gap = 4.0
