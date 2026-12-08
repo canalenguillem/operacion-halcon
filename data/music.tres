@@ -4,8 +4,8 @@
 
 [resource]
 script = ExtResource("1")
-menu = Array[String](["res://assets/audio/music/mission.ogg"])
-city = Array[String](["res://assets/audio/music/mission.ogg"])
+menu = Array[String](["res://assets/audio/music/menu.ogg"])
+city = Array[String](["res://assets/audio/music/radio_synthwave.ogg", "res://assets/audio/music/radio_funk.ogg", "res://assets/audio/music/radio_hiphop.ogg", "res://assets/audio/music/radio_rock.ogg", "res://assets/audio/music/mission.ogg"])
 base = Array[String](["res://assets/audio/music/base.ogg"])
 escape = Array[String](["res://assets/audio/music/escape_1.ogg", "res://assets/audio/music/escape_2.ogg"])
 win = Array[String](["res://assets/audio/music/win.ogg"])
