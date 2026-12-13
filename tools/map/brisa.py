@@ -192,7 +192,7 @@ DISTRICTS = [  # id, nombre, estilo (paleta de suelo y de edificios), rótulo, p
      "poly": [(2850, -1050), (2950, -1580), (3350, -1050), (3550, -600), (3300, -900)]},
     {"id": "puerto", "name": "El Puerto", "style": "muelles", "label": (3150, 620),
      "poly": [(2600, 260), (3550, 300), (3700, 800), (3200, 950), (2600, 700)]},
-    {"id": "farol", "name": "Barrio del Farol", "style": "ocio", "label": (2300, 330),
+    {"id": "farol", "name": "Barrio del Farol", "style": "zona_roja", "label": (2300, 330),
      "poly": [(2000, 210), (2600, 260), (2600, 650), (2100, 650)]},
     {"id": "sanlazaro", "name": "San Lázaro", "style": "bloques", "label": (1700, 330),
      "poly": [(1400, 650), (1400, 220), (2000, 210), (2100, 650), (1800, 900)]},
@@ -751,6 +751,8 @@ ROUNDABOUTS: list[tuple[Vec, float]] = [
 PASEO_LEVANTE = coast_inset((2950, -1580), (3380, -1050), 85.0, 2, 2)
 ENSANCHE_BLOCK = {"street_margin": 13.0, "chamfer": 12.0, "depth": 15.0, "height": (17.0, 26.0)}
 L.BUILDING_STYLES["pueblo"] = ((7, 12), (8, 12), (5, 9), 0.5, 0.5, "casa")
+# zona roja: casas viejas y estrechas, pegadas, de 3 a 5 plantas (bares y clubs en los bajos)
+L.BUILDING_STYLES["zona_roja"] = ((8, 14), (10, 16), (9.5, 16), 0.5, 0.0, "farol")
 L.BUILDING_STYLES["adosados"] = ((6.0, 7.5), (10, 12), (6.5, 7.5), 3.0, 0.0, "adosado")  # en hilera, con jardín delante
 L.ROAD_WIDTH["carretera"] = ROAD_WIDTH["carretera"]
 

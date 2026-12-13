@@ -29,6 +29,7 @@ const MAP_DISTRICT: Dictionary = {
 	"ensanche": Color(0.36, 0.35, 0.33),
 	"rascacielos": Color(0.3, 0.33, 0.4),
 	"ocio": Color(0.42, 0.28, 0.38),
+	"zona_roja": Color(0.48, 0.22, 0.3),
 	"chabolas": Color(0.36, 0.3, 0.24),
 	"naves": Color(0.32, 0.32, 0.3),
 	"muelles": Color(0.28, 0.32, 0.36),

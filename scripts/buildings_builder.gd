@@ -17,6 +17,7 @@ const PALETTES: Dictionary = {
 	"adosado": [Color(0.97, 0.96, 0.92), Color(0.95, 0.9, 0.8), Color(0.98, 0.93, 0.86), Color(0.9, 0.93, 0.95), Color(0.96, 0.88, 0.85)],
 	"mansion": [Color(0.96, 0.95, 0.92), Color(0.92, 0.88, 0.8), Color(0.95, 0.9, 0.85), Color(0.85, 0.82, 0.78)],
 	"casa_campo": [Color(0.95, 0.93, 0.86), Color(0.88, 0.78, 0.6), Color(0.8, 0.7, 0.55)],
+	"farol": [Color(0.78, 0.55, 0.5), Color(0.85, 0.75, 0.55), Color(0.6, 0.62, 0.66), Color(0.72, 0.45, 0.42), Color(0.88, 0.82, 0.72), Color(0.55, 0.5, 0.58)],
 }
 ## Colores de los contenedores.
 const CONTAINER_COLORS: Array[Color] = [Color(0.75, 0.2, 0.15), Color(0.15, 0.35, 0.65), Color(0.2, 0.5, 0.3),
@@ -25,9 +26,13 @@ const CONTAINER_COLORS: Array[Color] = [Color(0.75, 0.2, 0.15), Color(0.15, 0.35
 const CONTAINER: Vector3 = Vector3(12.2, 2.6, 2.45)
 const FACADE: Dictionary = {
 	"casa": "windows", "bloque": "windows", "bloque_pobre": "windows", "hotel": "windows", "mansion": "windows",
-	"torre": "glass", "chabola": "plain", "nave": "plain", "almacen": "plain", "casa_campo": "windows", "adosado": "windows",
+	"torre": "glass", "chabola": "plain", "nave": "plain", "almacen": "plain", "casa_campo": "windows", "adosado": "windows", "farol": "windows",
 }
 const NEON: Array[Color] = [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(1.0, 0.75, 0.2), Color(0.6, 0.3, 1.0)]
+## Rótulos de los bares y clubs de la zona roja (Barrio del Farol): uno de cada tres edificios.
+const CLUB_NAMES: Array[String] = ["CLUB VENUS", "BAR LUNA", "LA PERLA", "CABARET", "SALÓN ROJO", "TERCIOPELO",
+	"BAR FAROL", "NEÓN 24 H", "PARAÍSO", "LA GATA", "CLUB ORQUÍDEA", "EL ANCLA"]
+const LANTERN: Color = Color(1.0, 0.12, 0.08)
 
 var map: CityMap
 var terrain: Terrain
@@ -135,6 +140,8 @@ func _building(i: int) -> void:
 			_add("roof_flat", box, plain, _box_t(top, yaw, Vector3(size.x + 0.4, 0.4, size.z + 0.4)), col.darkened(0.25))
 			var door := Vector3(minf(8.0, size.x * 0.4), minf(6.0, size.y * 0.7), 0.3)
 			_add("door", box, plain, _box_t(base + _local(yaw, 0.0, -size.z / 2.0 - 0.1), yaw, door), Color(0.25, 0.27, 0.3))
+		"farol":
+			_farol(base, top, yaw, size, v, col)
 		"mansion":
 			_add("roof_flat", box, plain, _box_t(top, yaw, Vector3(size.x + 1.6, 0.5, size.z + 1.6)), Color(0.35, 0.33, 0.32))
 			var pool_at: Vector3 = base + _local(yaw, size.x * 0.15, size.z / 2.0 + 6.0)
@@ -154,6 +161,48 @@ func _building(i: int) -> void:
 					var at: Vector3 = base + _local(yaw, s * (size.x / 2.0 + 0.15), -size.z / 2.0 - 0.15)
 					_add("neon", box, Build.glow_mat(), _box_t(at + Vector3(0, 3.0, 0), yaw, Vector3(0.35, size.y - 4.0, 0.35)), neon)
 				_add("neon", box, Build.glow_mat(), _box_t(base + _local(yaw, 0.0, -size.z / 2.0 - 0.2) + Vector3(0, 3.2, 0), yaw, Vector3(size.x * 0.8, 0.4, 0.3)), neon)
+
+
+## Casa vieja de la zona roja: cornisa, balcones en cada planta y, en los bajos, escaparate oscuro.
+## Uno de cada tres es un bar o club con su rótulo de neón y farolillos rojos a los lados de la puerta;
+## otros llevan un letrero vertical de neón.
+func _farol(base: Vector3, top: Vector3, yaw: float, size: Vector3, v: int, col: Color) -> void:
+	var box: Mesh = _unit_box()
+	var plain: Material = Build.facade_mat("plain")
+	var glow: Material = Build.glow_mat()
+	var front: float = -size.z / 2.0
+	_add("roof_flat", box, plain, _box_t(top, yaw, Vector3(size.x + 0.5, 0.6, size.z + 0.5)), col.darkened(0.35))
+	_add("door", box, plain, _box_t(base + _local(yaw, 0.0, front - 0.08), yaw, Vector3(size.x - 0.6, 3.2, 0.2)), Color(0.12, 0.1, 0.12))
+	var floors: int = int((size.y - 3.5) / 3.0)
+	for f: int in floors:  # balcones
+		if (v + f) % 3 == 2 or (f == 0 and v % 3 == 0):  # los clubs, sin balcón encima del rótulo
+			continue
+		var y: float = 3.6 + f * 3.0
+		var at: Vector3 = base + _local(yaw, 0.0, front - 0.5) + Vector3(0, y, 0)
+		_add("balcony", box, plain, _box_t(at, yaw, Vector3(size.x * 0.55, 0.15, 1.0)), Color(0.55, 0.52, 0.5))
+		_add("balcony", box, plain, _box_t(at + _local(yaw, 0.0, -0.45) + Vector3(0, 0.15, 0), yaw, Vector3(size.x * 0.55, 0.9, 0.06)), Color(0.15, 0.15, 0.16))
+	var neon: Color = NEON[(v / 3) % NEON.size()]
+	if v % 3 == 0:  # bar o club
+		_add("neon", box, glow, _box_t(base + _local(yaw, 0.0, front - 0.3) + Vector3(0, 3.3, 0), yaw, Vector3(size.x * 0.8, 0.12, 0.12)), neon)
+		for s: float in [-1.0, 1.0]:
+			_add("neon", box, glow, _box_t(base + _local(yaw, s * (size.x / 2.0 - 0.9), front - 0.35) + Vector3(0, 2.3, 0), yaw, Vector3(0.32, 0.45, 0.32)), LANTERN)
+		var l := Label3D.new()
+		l.text = CLUB_NAMES[(v / 3) % CLUB_NAMES.size()]
+		l.position = base + _local(yaw, 0.0, front - 0.3) + Vector3(0, 2.75, 0)
+		l.rotation.y = yaw + PI
+		# letra de hasta 0,9 m, más pequeña si el nombre no cabe entre los farolillos (≈0,62 de ancho por alto)
+		l.pixel_size = minf(0.9, (size.x - 2.6) / (0.62 * l.text.length())) / 64.0
+		l.font_size = 64
+		l.outline_size = 12
+		l.modulate = neon.lightened(0.3)
+		l.outline_modulate = Color(neon.r, neon.g, neon.b, 0.6)
+		l.shaded = false
+		l.double_sided = false
+		l.visibility_range_end = 350.0
+		parent.add_child(l)
+	elif v % 3 == 1 and size.y > 9.0:  # letrero vertical
+		var at: Vector3 = base + _local(yaw, size.x / 2.0 - 0.6, front - 0.7) + Vector3(0, 4.0, 0)
+		_add("neon", box, glow, _box_t(at, yaw, Vector3(0.18, minf(5.0, size.y - 5.0), 1.0)), neon)
 
 
 func _flush() -> void:

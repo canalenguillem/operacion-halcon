@@ -32,6 +32,7 @@ const DISTRICT_GROUND: Dictionary = {
 	"ensanche": Color(0.55, 0.53, 0.5),
 	"rascacielos": Color(0.5, 0.52, 0.56),
 	"ocio": Color(0.56, 0.52, 0.53),
+	"zona_roja": Color(0.5, 0.45, 0.45),
 	"chabolas": Color(0.44, 0.39, 0.33),
 	"naves": Color(0.45, 0.45, 0.43),
 	"muelles": Color(0.42, 0.43, 0.45),
