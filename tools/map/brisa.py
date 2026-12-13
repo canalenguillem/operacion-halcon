@@ -802,7 +802,44 @@ def ensanche_buildings(pl) -> list[list]:
     return out
 
 
-def place_district_buildings(nodes, roads) -> list[list]:
+# Edificios singulares (fase 5): (id, tipo, ancho, fondo, cerca de). Se colocan antes que los demás
+# edificios, en el primer hueco libre en espiral alrededor de su punto (`layout.place_landmarks`),
+# sin pisar la vía del tren. El tipo decide el modelo (`BuildingsBuilder._landmark`).
+LANDMARKS = [
+    ("ayuntamiento", "ayuntamiento", 50, 34, (2950, -300)),
+    ("torre_brisa", "rascacielos", 38, 38, (3100, -520)),
+    ("banco", "banco", 34, 34, (3020, -620)),
+    ("bahia", "centro_comercial", 64, 44, (3250, -750)),
+    ("hotel_levante", "hotel_alto", 34, 26, (3060, -1180)),
+    ("hospital", "hospital", 70, 40, (2200, -800)),
+    ("comisaria", "comisaria", 40, 28, (2450, -450)),
+    ("autobuses", "autobuses", 70, 34, (2350, -330)),
+    ("armeria", "armeria", 20, 14, (1850, -700)),
+    ("bomberos", "bomberos", 42, 30, (1800, -950)),
+    ("universidad", "universidad", 90, 40, (1900, -1250)),
+    ("museo", "museo", 60, 40, (1000, -300)),
+    ("centro_comercial", "centro_comercial", 80, 55, (600, -950)),
+    ("ferris", "ferris", 60, 30, (3300, 450)),
+    ("casino", "casino", 34, 26, (2300, 430)),
+    ("central", "central", 70, 50, (600, 600)),
+    ("concesionario", "concesionario", 50, 30, (800, 420)),
+    ("gasolinera", "gasolinera", 30, 20, (-1300, -600)),
+    ("monasterio", "catedral", 26, 44, (-2700, 620)),
+]
+
+
+def place_landmarks(pl, rail) -> list[dict]:
+    """Los singulares de LANDMARKS, sin pisar la vía del tren."""
+    L.LANDMARKS = LANDMARKS
+    free = pl.free
+    pl.free = lambda corners, margin=0.3: free(corners, margin) and not rail.corridor_hits(corners)
+    try:
+        return L.place_landmarks(pl)
+    finally:
+        pl.free = free
+
+
+def place_district_buildings(nodes, roads, rail) -> tuple[list[list], list[dict]]:
     L.DISTRICTS = [{"id": d["id"], "style": d["style"], "poly": d["poly"]} for d in DISTRICTS]
     L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"], **{f"playa{i}": b for i, b in enumerate(BEACHES)},
                       **{f"rotonda{i}": [L.polar(c, a, r - 4) for a in range(0, 360, 30)]
@@ -812,7 +849,8 @@ def place_district_buildings(nodes, roads) -> list[list]:
     L.RIVER_WIDTH = RIVER_WIDTH
     L.FINANCIAL_CORE = (3080.0, -560.0)
     pl = L.Placer(nodes, roads)
-    return ensanche_buildings(pl) + L.place_buildings(pl) + L.infill_slums(pl, 3000)
+    landmarks = place_landmarks(pl, rail)
+    return ensanche_buildings(pl) + L.place_buildings(pl) + L.infill_slums(pl, 3000), landmarks
 
 
 # ================================================================== red de calles (trazada a mano)
@@ -1174,7 +1212,8 @@ def main() -> None:
     rail.solve()
     rail.report()
     print("edificios…")
-    buildings = place_district_buildings(nodes, roads)
+    buildings, landmarks = place_district_buildings(nodes, roads, rail)
+    print(f"{len(landmarks)} de {len(LANDMARKS)} edificios singulares")
     before = len(buildings)
     buildings = [b for b in buildings if not rail.corridor_hits(L.rect_corners((b[0], b[1]), (math.cos(-b[2]), math.sin(-b[2])), b[3], b[4]))]
     print(f"{before - len(buildings)} edificios quitados por la vía del tren")
@@ -1204,7 +1243,7 @@ def main() -> None:
         "mission": {"base_center": list(BASE_CENTER), "dest": list(DEST), "route_sams": to_list(ROUTE_SAMS),
                     "car_spots": to_list(CAR_SPOTS)},
         "pois": [{"id": i, "name": n, "pos": [float(p[0]), float(p[1])]} for i, n, p in POIS],
-        "landmarks": [],
+        "landmarks": landmarks,
         "buildings_format": ["x", "z", "yaw", "ancho", "fondo", "alto", "tipo", "variante"],
         "buildings": buildings,
         "dead_ends": [[float(q[0]), float(q[1])] for st in streets for k, q in ((-1, st["pts"][-1]), (0, st["pts"][0]))

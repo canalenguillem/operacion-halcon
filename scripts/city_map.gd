@@ -354,7 +354,9 @@ func on_land(p: Vector2) -> bool:
 	for l: Dictionary in lakes:
 		if Geometry2D.is_point_in_polygon(p, l["poly"] as PackedVector2Array):
 			return false
-	if Geometry2D.is_point_in_polygon(p, island):
+	# `is_point_in_polygon` falla en algún punto suelto (el rayo que lanza roza un vértice: pasó en
+	# (998.5, -212.6), a 380 m de la costa); con una segunda prueba 2 cm al lado no se cuela ninguno
+	if Geometry2D.is_point_in_polygon(p, island) or Geometry2D.is_point_in_polygon(p + Vector2(0.013, 0.017), island):
 		return true
 	for p2: PackedVector2Array in piers:
 		if Geometry2D.is_point_in_polygon(p, p2):

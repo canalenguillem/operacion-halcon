@@ -89,8 +89,13 @@ func test_los_edificios_singulares_estan_cerca_de_su_lugar() -> void:
 	var ids: Array[String] = []
 	for lm: Dictionary in m.landmarks:
 		ids.append(str(lm["id"]))
-	for id: String in ["catedral", "casino", "hospital", "comisaria", "banco", "gasolinera"]:
+	for id: String in ["ayuntamiento", "torre_brisa", "casino", "hospital", "comisaria", "banco", "gasolinera", "central"]:
 		assert_has(ids, id)
+	for lm: Dictionary in m.landmarks:  # en tierra y fuera de las calzadas y de la vía del tren
+		var c: Vector2 = lm["pos"]
+		assert_true(m.on_land(c), str(lm["id"]))
+		assert_gt(m.road_clearance(c), 0.0, str(lm["id"]))
+		assert_gt(m.rail_clearance(c), 0.0, str(lm["id"]))
 
 
 func test_esquinas_de_un_rectangulo_girado() -> void:
@@ -210,3 +215,13 @@ func test_distancia_a_la_via_del_tren() -> void:
 	var p: Vector3 = m.rail_pts[100]
 	assert_almost_eq(m.rail_clearance(Vector2(p.x, p.z)), -m.rail_half_width, 0.01, "en el eje")
 	assert_eq(m.rail_clearance(m.island_bounds().position), INF, "lejos")
+
+
+func test_la_fachada_de_un_singular_da_a_la_calle() -> void:
+	for lm: Dictionary in m.landmarks:
+		var c: Vector2 = lm["pos"]
+		var d: float = float(lm["d"])
+		var yaw: float = BuildingsBuilder.front_yaw(m, c, float(lm["yaw"]), d)
+		var front: Vector3 = Basis(Vector3.UP, yaw) * Vector3(0, 0, -d / 2.0)
+		var back: Vector3 = Basis(Vector3.UP, yaw) * Vector3(0, 0, d / 2.0)
+		assert_true(m.road_clearance(c + Vector2(front.x, front.z)) <= m.road_clearance(c + Vector2(back.x, back.z)) + 0.5, str(lm["id"]))

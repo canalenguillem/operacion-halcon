@@ -212,9 +212,9 @@ static func _prism() -> ArrayMesh:
 
 func _landmark(lm: Dictionary) -> void:
 	var c: Vector2 = lm["pos"] as Vector2
-	var yaw: float = float(lm["yaw"])
 	var w: float = float(lm["w"])
 	var d: float = float(lm["d"])
+	var yaw: float = front_yaw(map, c, float(lm["yaw"]), d)
 	var base := Vector3(c.x, _base_y(c, yaw, w, d), c.y)
 	var root := Node3D.new()
 	root.name = "Landmark_" + str(lm["id"])
@@ -222,6 +222,7 @@ func _landmark(lm: Dictionary) -> void:
 	root.rotation.y = yaw
 	parent.add_child(root)
 	var kind: String = str(lm["kind"])
+	var h: float = 12.0  # alto de la caja de colisión
 	match kind:
 		"catedral":
 			_part(root, Vector3(w, 22, d), Vector3.ZERO, Color(0.78, 0.72, 0.6), "windows")
@@ -236,32 +237,40 @@ func _landmark(lm: Dictionary) -> void:
 				_part(root, Vector3(8, 46, 8), Vector3(s * (w / 2.0 - 4.0), 0, -d / 2.0 + 4.0), Color(0.8, 0.74, 0.62), "windows")
 				Build.cyl(root, 4.6, 12.0, Vector3(s * (w / 2.0 - 4.0), 52.0, -d / 2.0 + 4.0), Color(0.3, 0.32, 0.35), Vector3.ZERO, 0.2)
 			Build.cyl(root, 3.5, 0.4, Vector3(0, 15, -d / 2.0 - 0.2), Color(0.5, 0.3, 0.7), Vector3(PI / 2.0, 0, 0), -1.0, 1.5)
+			h = 22.0
+			for s: float in [-1.0, 1.0]:
+				_collide(base + _local(yaw, s * (w / 2.0 - 4.0), -d / 2.0 + 4.0), yaw, Vector3(8, 52, 8))
 		"casino":
 			_part(root, Vector3(w, 18, d), Vector3.ZERO, Color(0.55, 0.12, 0.12), "plain")
 			Build.sphere(root, 13.0, Vector3(0, 18, 0), Color(0.85, 0.7, 0.3)).scale = Vector3(1, 0.6, 1)
 			_neon_frame(root, w, d, 18.0, Color(1.0, 0.8, 0.2))
 			_sign(root, "CASINO", Vector3(0, 21, -d / 2.0 - 0.5), 9.0, Color(1.0, 0.85, 0.3))
 			_part(root, Vector3(20, 0.6, 10), Vector3(0, 6, -d / 2.0 - 5.0), Color(0.85, 0.7, 0.3), "plain")
+			h = 18.0
 		"hotel_alto":
 			_part(root, Vector3(w, 78, d), Vector3.ZERO, Color(0.85, 0.9, 0.95), "glass")
 			_neon_frame(root, w, d, 78.0, Color(0.2, 0.9, 1.0))
 			_sign(root, "HOTEL", Vector3(0, 74, -d / 2.0 - 0.5), 6.0, Color(0.3, 0.95, 1.0))
+			h = 78.0
 		"hospital":
 			_part(root, Vector3(w, 24, d), Vector3.ZERO, Color(0.95, 0.95, 0.95), "windows")
 			_part(root, Vector3(3, 10, 0.4), Vector3(0, 9, -d / 2.0 - 0.2), Color(0.85, 0.1, 0.1), "plain")
 			_part(root, Vector3(10, 3, 0.4), Vector3(0, 12.5, -d / 2.0 - 0.2), Color(0.85, 0.1, 0.1), "plain")
 			Build.cyl(root, 7.0, 0.3, Vector3(0, 24.2, 4), Color(0.25, 0.5, 0.3))
 			_sign(root, "HOSPITAL", Vector3(0, 20, -d / 2.0 - 0.5), 5.0, Color(1, 1, 1))
+			h = 24.0
 		"comisaria":
 			_part(root, Vector3(w, 14, d), Vector3.ZERO, Color(0.72, 0.76, 0.82), "windows")
 			_part(root, Vector3(w + 0.2, 1.4, d + 0.2), Vector3(0, 4, 0), Color(0.12, 0.25, 0.6), "plain")
 			_sign(root, "POLICÍA", Vector3(0, 11, -d / 2.0 - 0.5), 4.5, Color(0.6, 0.8, 1.0))
+			h = 14.0
 		"banco":
 			_part(root, Vector3(w, 22, d), Vector3.ZERO, Color(0.85, 0.82, 0.75), "windows")
 			for k: int in 6:
 				Build.cyl(root, 0.8, 12.0, Vector3(-w / 2.0 + 3.0 + k * (w - 6.0) / 5.0, 6.0, -d / 2.0 - 2.0), Color(0.9, 0.88, 0.82))
 			_part(root, Vector3(w, 1.5, 4.5), Vector3(0, 12, -d / 2.0 - 1.5), Color(0.88, 0.85, 0.78), "plain")
 			_sign(root, "BANCO", Vector3(0, 14.5, -d / 2.0 - 3.9), 4.0, Color(1, 0.9, 0.6))
+			h = 22.0
 		"estacion":
 			_part(root, Vector3(w, 12, d), Vector3.ZERO, Color(0.72, 0.55, 0.42), "windows")
 			var arch: MeshInstance3D = Build.cyl(root, d * 0.55, w + 2.0, Vector3(0, 12, 0), Color(0.45, 0.55, 0.6), Vector3(0, 0, PI / 2.0))
@@ -270,7 +279,8 @@ func _landmark(lm: Dictionary) -> void:
 		"centro_comercial":
 			_part(root, Vector3(w, 14, d), Vector3.ZERO, Color(0.82, 0.8, 0.78), "plain")
 			_part(root, Vector3(w * 0.6, 9, 0.5), Vector3(0, 0, -d / 2.0 - 0.2), Color(0.4, 0.55, 0.7), "glass")
-			_sign(root, "CENTRO COMERCIAL", Vector3(0, 11, -d / 2.0 - 0.5), 4.0, Color(1.0, 0.4, 0.3))
+			_sign(root, "CENTRO COMERCIAL" if str(lm["id"]) != "bahia" else "CENTRO COMERCIAL BAHÍA", Vector3(0, 11, -d / 2.0 - 0.5), 4.0, Color(1.0, 0.4, 0.3))
+			h = 14.0
 		"motel":
 			_part(root, Vector3(w, 6.5, d), Vector3.ZERO, Color(0.78, 0.66, 0.5), "windows")
 			Build.cyl(root, 0.3, 9.0, Vector3(w / 2.0 + 4.0, 4.5, -d / 2.0 - 4.0), Color(0.3, 0.3, 0.3))
@@ -283,6 +293,8 @@ func _landmark(lm: Dictionary) -> void:
 					Build.cyl(root, 0.25, 5.5, Vector3(s * w * 0.35, 2.75, -d * 0.15 + t * d * 0.18), Color(0.8, 0.8, 0.8))
 				_part(root, Vector3(0.8, 1.6, 0.6), Vector3(s * w * 0.18, 0, -d * 0.15), Color(0.2, 0.4, 0.7), "plain")
 			_sign(root, "GASOLINERA", Vector3(0, 7.0, -d * 0.15 - d * 0.28), 3.0, Color(1, 1, 1))
+			_collide(base + _local(yaw, 0.0, d / 2.0 - 4.0), yaw, Vector3(10, 4, 8))  # solo la tienda: bajo la marquesina se pasa
+			return
 		"grua":
 			var yellow := Color(0.92, 0.7, 0.12)
 			for sx: float in [-1.0, 1.0]:
@@ -300,7 +312,128 @@ func _landmark(lm: Dictionary) -> void:
 			var vault: MeshInstance3D = Build.cyl(root, w * 0.5, d + 1.0, Vector3(0, 9, 0), Color(0.45, 0.5, 0.48), Vector3(PI / 2.0, 0, 0))
 			vault.scale = Vector3(1, 1, 0.3)
 			_sign(root, "MERCADO", Vector3(0, 7.5, -d / 2.0 - 0.5), 4.0, Color(1, 0.95, 0.8))
-	_collide(base, yaw, Vector3(w, 12.0, d))
+		_:
+			if not _landmark_more(root, kind, str(lm["id"]), base, yaw, w, d):
+				push_warning("edificio singular sin modelo: " + kind)
+			return
+	_collide(base, yaw, Vector3(w, h, d))
+
+
+## Los singulares de Puerto Brisa (fase 5 de M9). Cada uno pone su colisión. Devuelve si conoce el tipo.
+func _landmark_more(root: Node3D, kind: String, id: String, base: Vector3, yaw: float, w: float, d: float) -> bool:
+	match kind:
+		"ayuntamiento":
+			var stone := Color(0.86, 0.8, 0.66)
+			_part(root, Vector3(w, 16, d), Vector3.ZERO, stone, "windows")
+			_part(root, Vector3(w + 0.6, 1.2, d + 0.6), Vector3(0, 16, 0), stone.darkened(0.2), "plain")
+			for k: int in 8:  # pórtico
+				Build.cyl(root, 0.7, 7.0, Vector3(-w * 0.35 + k * w * 0.1, 3.5, -d / 2.0 - 2.5), Color(0.92, 0.9, 0.84))
+			_part(root, Vector3(w * 0.8, 1.0, 4.0), Vector3(0, 7, -d / 2.0 - 2.0), stone, "plain")
+			_part(root, Vector3(9, 32, 9), Vector3(0, 0, 0), stone.lightened(0.05), "windows")  # torre del reloj
+			_part(root, Vector3(10, 1.0, 10), Vector3(0, 32, 0), stone.darkened(0.2), "plain")
+			Build.cyl(root, 2.6, 0.3, Vector3(0, 27, -4.6), Color(0.96, 0.96, 0.92), Vector3(PI / 2.0, 0, 0))
+			Build.box(root, Vector3(0.2, 2.0, 0.1), Vector3(0, 27.6, -4.8), Color(0.1, 0.1, 0.1))
+			Build.box(root, Vector3(1.4, 0.2, 0.1), Vector3(0.5, 27, -4.8), Color(0.1, 0.1, 0.1))
+			Build.cyl(root, 0.08, 7.0, Vector3(0, 36.5, 0), Color(0.8, 0.8, 0.8))
+			Build.box(root, Vector3(2.4, 1.5, 0.05), Vector3(1.3, 39, 0), Color(0.15, 0.45, 0.75))
+			_sign(root, "AYUNTAMIENTO", Vector3(0, 12.5, -d / 2.0 - 0.5), 4.0, Color(1, 0.95, 0.8))
+			_collide(base, yaw, Vector3(w, 17, d))
+			_collide(base, yaw, Vector3(9, 33, 9))
+		"rascacielos":
+			var blue := Color(0.55, 0.7, 0.85)
+			_part(root, Vector3(w, 120, d), Vector3.ZERO, blue, "glass")
+			_part(root, Vector3(w * 0.72, 34, d * 0.72), Vector3(0, 120, 0), blue.lightened(0.1), "glass")
+			_part(root, Vector3(w * 0.4, 6, d * 0.4), Vector3(0, 154, 0), Color(0.3, 0.32, 0.36), "plain")
+			Build.cyl(root, 0.3, 30.0, Vector3(0, 175, 0), Color(0.8, 0.8, 0.82), Vector3.ZERO, 0.05)
+			Build.sphere(root, 0.6, Vector3(0, 190.5, 0), Color(1.0, 0.15, 0.1), 4.0)
+			_neon_frame(root, w * 0.72, d * 0.72, 154.0, Color(0.3, 0.8, 1.0))
+			_sign(root, "TORRE BRISA", Vector3(0, 146, -d * 0.36 - 0.5), 9.0, Color(0.85, 0.95, 1.0))
+			_collide(base, yaw, Vector3(w, 120, d))
+			_collide(base + Vector3(0, 120, 0), yaw, Vector3(w * 0.72, 40, d * 0.72))
+		"museo":
+			_part(root, Vector3(w, 10, d), Vector3.ZERO, Color(0.95, 0.95, 0.93), "plain")
+			var top := _part(root, Vector3(w * 0.6, 9, d * 0.7), Vector3(w * 0.12, 10, 0), Color(0.9, 0.9, 0.88), "plain")
+			top.rotation.y = 0.18
+			_part(root, Vector3(w * 0.4, 8, 0.5), Vector3(-w * 0.2, 0, -d / 2.0 - 0.3), Color(0.4, 0.55, 0.65), "glass")
+			_part(root, Vector3(w + 4.0, 0.4, 10), Vector3(0, 0, -d / 2.0 - 5.0), Color(0.75, 0.73, 0.7), "plain")
+			_sign(root, "MUSEO DE LA RIBERA", Vector3(w * 0.15, 8.5, -d / 2.0 - 0.5), 3.5, Color(0.15, 0.15, 0.18))
+			_collide(base, yaw, Vector3(w, 19, d))
+		"universidad":
+			var brick := Color(0.66, 0.38, 0.28)
+			_part(root, Vector3(w, 16, d), Vector3.ZERO, brick, "windows")
+			_part(root, Vector3(18, 22, d + 6), Vector3.ZERO, brick.lightened(0.1), "windows")
+			_part(root, Vector3(20, 1.0, d + 8), Vector3(0, 22, 0), Color(0.4, 0.36, 0.34), "plain")
+			for k: int in 4:
+				Build.cyl(root, 0.6, 9.0, Vector3(-6.0 + k * 4.0, 4.5, -d / 2.0 - 4.0), Color(0.92, 0.9, 0.84))
+			_sign(root, "UNIVERSIDAD", Vector3(0, 17.5, -d / 2.0 - 3.6), 4.0, Color(1, 0.95, 0.85))
+			_collide(base, yaw, Vector3(w, 16, d))
+			_collide(base, yaw, Vector3(18, 23, d + 6))
+		"ferris":
+			_part(root, Vector3(w, 9, d), Vector3.ZERO, Color(0.5, 0.65, 0.75), "glass")
+			var roof: MeshInstance3D = Build.cyl(root, d * 0.6, w + 6.0, Vector3(0, 9, 0), Color(0.92, 0.92, 0.9), Vector3(0, 0, PI / 2.0))
+			roof.scale = Vector3(1, 1, 0.25)
+			_sign(root, "TERMINAL DE FERRIS", Vector3(0, 7, -d / 2.0 - 0.5), 4.0, Color(0.1, 0.25, 0.5))
+			_collide(base, yaw, Vector3(w, 12, d))
+		"central":
+			var grey := Color(0.6, 0.6, 0.6)
+			_part(root, Vector3(w, 22, d), Vector3.ZERO, grey, "plain")
+			_part(root, Vector3(w * 0.4, 12, d * 0.5), Vector3(-w * 0.3, 22, 0), grey.darkened(0.15), "plain")
+			for s: float in [-1.0, 1.0]:
+				var at := Vector3(w * 0.2 * s + w * 0.1, 0, d * 0.25)
+				Build.cyl(root, 3.2, 80.0, at + Vector3(0, 40, 0), Color(0.75, 0.73, 0.7), Vector3.ZERO, 2.4)
+				for b: int in 2:
+					Build.cyl(root, 2.55 - b * 0.05, 3.0, at + Vector3(0, 71.5 + b * 6.0, 0), Color(0.85, 0.15, 0.1))
+				_collide(base + _local(yaw, at.x, at.z), yaw, Vector3(5.5, 80, 5.5))
+			_sign(root, "CENTRAL TÉRMICA", Vector3(0, 18, -d / 2.0 - 0.5), 4.0, Color(1, 1, 1))
+			_collide(base, yaw, Vector3(w, 22, d))
+		"concesionario":
+			_part(root, Vector3(w, 8, d), Vector3.ZERO, Color(0.6, 0.72, 0.8), "glass")
+			_part(root, Vector3(w + 1.0, 1.4, d + 1.0), Vector3(0, 8, 0), Color(0.85, 0.15, 0.15), "plain")
+			_part(root, Vector3(w * 0.4, 6, 14), Vector3(w * 0.3, 0, d / 2.0 + 7.0), Color(0.75, 0.75, 0.75), "plain")  # taller
+			_sign(root, "CONCESIONARIO · TALLER", Vector3(0, 8.7, -d / 2.0 - 0.6), 3.0, Color(1, 1, 1))
+			_collide(base, yaw, Vector3(w, 9.4, d))
+			_collide(base + _local(yaw, w * 0.3, d / 2.0 + 7.0), yaw, Vector3(w * 0.4, 6, 14))
+		"bomberos":
+			var brick := Color(0.7, 0.36, 0.28)
+			_part(root, Vector3(w, 11, d), Vector3.ZERO, brick, "windows")
+			for k: int in 3:
+				_part(root, Vector3(w * 0.22, 6, 0.3), Vector3(-w * 0.3 + k * w * 0.3, 0, -d / 2.0 - 0.15), Color(0.85, 0.12, 0.1), "plain")
+			_part(root, Vector3(6, 22, 6), Vector3(w / 2.0 - 3.0, 0, d / 2.0 - 3.0), brick.darkened(0.1), "plain")  # torre de mangueras
+			_sign(root, "BOMBEROS", Vector3(0, 8.5, -d / 2.0 - 0.5), 4.0, Color(1, 0.9, 0.3))
+			_collide(base, yaw, Vector3(w, 11, d))
+			_collide(base + _local(yaw, w / 2.0 - 3.0, d / 2.0 - 3.0), yaw, Vector3(6, 22, 6))
+		"autobuses":
+			_part(root, Vector3(w, 7, d * 0.3), Vector3(0, 0, d * 0.35), Color(0.8, 0.78, 0.72), "windows")
+			_part(root, Vector3(w, 0.7, d * 0.7), Vector3(0, 5.6, -d * 0.15), Color(0.2, 0.45, 0.35), "plain")
+			for k: int in 5:
+				for t: float in [-0.35, 0.05]:
+					Build.cyl(root, 0.25, 5.6, Vector3(-w * 0.4 + k * w * 0.2, 2.8, d * t), Color(0.75, 0.75, 0.75))
+			_sign(root, "ESTACIÓN DE AUTOBUSES", Vector3(0, 6.9, -d * 0.5 - 0.3), 3.5, Color(1, 1, 1))
+			_collide(base + _local(yaw, 0.0, d * 0.35), yaw, Vector3(w, 7, d * 0.3))
+		"armeria":
+			_part(root, Vector3(w, 5, d), Vector3.ZERO, Color(0.3, 0.3, 0.3), "plain")
+			_part(root, Vector3(w * 0.6, 2.5, 0.2), Vector3(-w * 0.1, 0.5, -d / 2.0 - 0.1), Color(0.15, 0.2, 0.22), "glass")
+			for k: int in 6:  # rejas
+				Build.box(root, Vector3(0.08, 2.7, 0.08), Vector3(-w * 0.35 + k * w * 0.1, 1.85, -d / 2.0 - 0.3), Color(0.12, 0.12, 0.12))
+			_sign(root, "ARMERÍA", Vector3(0, 4.2, -d / 2.0 - 0.4), 2.5, Color(1, 0.25, 0.2))
+			_collide(base, yaw, Vector3(w, 5, d))
+		_:
+			return false
+	return true
+
+
+## Giro de un singular para que su fachada (-Z local) dé a la calle: el del mapa o media vuelta
+## (la planta no cambia), el que deje el centro de la fachada más cerca de una calzada.
+static func front_yaw(m: CityMap, c: Vector2, yaw: float, d: float) -> float:
+	var best: float = yaw
+	var best_gap: float = INF
+	for y: float in [yaw, yaw + PI]:
+		var front: Vector3 = Basis(Vector3.UP, y) * Vector3(0, 0, -d / 2.0)
+		var gap: float = m.road_clearance(c + Vector2(front.x, front.z))
+		if gap < best_gap - 0.5:
+			best_gap = gap
+			best = y
+	return best
 
 
 ## Bloque con la base en `at` (local al edificio singular) y su material de fachada.
@@ -341,4 +474,5 @@ func _sign(root: Node3D, text: String, at: Vector3, size: float, color: Color) -
 	l.modulate = color
 	l.outline_modulate = Color(0, 0, 0, 0.8)
 	l.shaded = false
+	l.double_sided = false  # desde detrás no se ve (ni se lee al revés)
 	root.add_child(l)
