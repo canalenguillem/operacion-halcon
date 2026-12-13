@@ -17,3 +17,21 @@ func test_ningun_poste_ni_farola_cerca_de_la_via_del_tren() -> void:
 	for h: Vector3 in f.lamp_heads:  # el brazo no mete la lámpara sobre la vía
 		assert_gt(m.rail_clearance(Vector2(h.x, h.z)), 1.5, "lámpara en %s" % str(h))
 	root.free()
+
+
+func test_la_zona_de_droga_tiene_de_todo_y_nada_en_la_calzada() -> void:
+	var terrain := Terrain.new(m)
+	terrain.build()
+	var root := Node3D.new()
+	add_child(root)
+	var f := StreetFurniture.new(m, terrain, root)
+	f.build()
+	for kind: String in ["coche", "bidon", "colchon", "neumaticos", "basura", "valla"]:
+		assert_gt(int(f.slum_counts.get(kind, 0)), 5, kind)
+	var body: StaticBody3D = root.get_node("StreetProps")
+	assert_gt(body.get_child_count(), 30)
+	for cs: Node in body.get_children():
+		var p: Vector3 = (cs as CollisionShape3D).global_position
+		assert_eq(m.district_at(Vector2(p.x, p.z)), "canas")
+		assert_gt(m.road_clearance(Vector2(p.x, p.z)), -1.0, "en %s" % str(p))  # el coche puede pisar el borde
+	root.free()

@@ -142,6 +142,9 @@ func _building(i: int) -> void:
 			_add("door", box, plain, _box_t(base + _local(yaw, 0.0, -size.z / 2.0 - 0.1), yaw, door), Color(0.25, 0.27, 0.3))
 		"farol":
 			_farol(base, top, yaw, size, v, col)
+		"bloque_pobre":
+			_add("roof_flat", box, plain, _box_t(top, yaw, Vector3(size.x + 0.6, 0.7, size.z + 0.6)), col.darkened(0.35))
+			_squalor(base, yaw, size, v)
 		"mansion":
 			_add("roof_flat", box, plain, _box_t(top, yaw, Vector3(size.x + 1.6, 0.5, size.z + 1.6)), Color(0.35, 0.33, 0.32))
 			var pool_at: Vector3 = base + _local(yaw, size.x * 0.15, size.z / 2.0 + 6.0)
@@ -203,6 +206,39 @@ func _farol(base: Vector3, top: Vector3, yaw: float, size: Vector3, v: int, col:
 	elif v % 3 == 1 and size.y > 9.0:  # letrero vertical
 		var at: Vector3 = base + _local(yaw, size.x / 2.0 - 0.6, front - 0.7) + Vector3(0, 4.0, 0)
 		_add("neon", box, glow, _box_t(at, yaw, Vector3(0.18, minf(5.0, size.y - 5.0), 1.0)), neon)
+
+
+## Bloque pobre de la zona de droga: grafitis a ras de suelo en la fachada y en los lados, y alguna
+## ventana tapiada con tablones.
+func _squalor(base: Vector3, yaw: float, size: Vector3, v: int) -> void:
+	var box: Mesh = _unit_box()
+	var plain: Material = Build.facade_mat("plain")
+	var paints: Array[Color] = [Color(0.9, 0.2, 0.5), Color(0.2, 0.7, 0.9), Color(0.95, 0.8, 0.15), Color(0.3, 0.85, 0.35), Color(0.6, 0.3, 0.9), Color(0.95, 0.95, 0.95)]
+	for k: int in 3 + v % 4:  # cada grafiti: una mancha y otra más pequeña de otro color encima
+		var face: int = (v + k) % 3  # 0 la fachada; 1 y 2 los lados
+		var w: float = 1.5 + float((v * 7 + k * 13) % 30) / 10.0
+		var x: float = (float((v * 31 + k * 17) % 100) / 100.0 - 0.5) * (size.x if face == 0 else size.z) * 0.7
+		var y: float = 0.6 + float((v + k * 5) % 9) / 10.0
+		var tall: float = 0.9 + 0.1 * float(k % 3)
+		var at: Vector3
+		var s: Vector3
+		var s2: Vector3
+		if face == 0:
+			at = base + _local(yaw, x, -size.z / 2.0 - 0.04)
+			s = Vector3(w, tall, 0.04)
+			s2 = Vector3(w * 0.6, tall * 0.35, 0.06)
+		else:
+			at = base + _local(yaw, (size.x / 2.0 + 0.04) * (1.0 if face == 1 else -1.0), x)
+			s = Vector3(0.04, tall, w)
+			s2 = Vector3(0.06, tall * 0.35, w * 0.6)
+		_add("graffiti", box, plain, _box_t(at + Vector3(0, y, 0), yaw, s), paints[(v + k * 3) % paints.size()])
+		_add("graffiti", box, plain, _box_t(at + Vector3(0, y + 0.25, 0), yaw, s2), paints[(v + k * 3 + 2) % paints.size()])
+	var floors: int = maxi(int(size.y / 3.0), 1)
+	for k: int in 1 + v % 3:  # ventanas tapiadas
+		var f: int = (v + k * 2) % floors
+		var x: float = (float((v * 13 + k * 29) % 100) / 100.0 - 0.5) * size.x * 0.75
+		var at: Vector3 = base + _local(yaw, x, -size.z / 2.0 - 0.06) + Vector3(0, 1.2 + f * 3.0, 0)
+		_add("graffiti", box, plain, _box_t(at, yaw, Vector3(1.6, 1.4, 0.08)), Color(0.4, 0.3, 0.2))
 
 
 func _flush() -> void:
