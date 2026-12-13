@@ -115,11 +115,14 @@ func build() -> void:
 		arr.resize(n)
 	best_d.fill(INF)
 	low_paved.fill(INF)
-	for i: int in map.road_count():
-		var a: Vector2 = map.road_start(i)
-		var b: Vector2 = map.road_end(i)
-		var band: float = map.width(i) / 2.0 + map.sidewalk
-		var deck: bool = map.road_bridge[i]  # puentes y pasos elevados no explanan el barrio
+	for bed: Array in beds():
+		var a: Vector2 = bed[0]
+		var b: Vector2 = bed[1]
+		var ya: float = bed[2]
+		var yb: float = bed[3]
+		var band: float = bed[4]
+		var deck: bool = bed[5]  # puentes y pasos elevados no explanan el barrio
+		var len2: float = a.distance_squared_to(b)
 		var lo: Vector2 = Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2.ONE * BANK_REACH
 		var hi: Vector2 = Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2.ONE * BANK_REACH
 		for row: int in range(maxi(0, ceili((lo.y - origin.y) / CELL)), mini(rows, floori((hi.y - origin.y) / CELL) + 1)):
@@ -132,7 +135,7 @@ func build() -> void:
 				var d: float = v.distance_to(q)
 				if d > BANK_REACH:
 					continue
-				var y: float = map.road_y(i, q)
+				var y: float = lerpf(ya, yb, 0.0 if len2 < 0.001 else (q - a).dot(b - a) / len2)
 				if d < best_d[k]:
 					best_d[k] = d
 					best_y[k] = y
@@ -175,6 +178,25 @@ func build() -> void:
 		heights[k] = maxf(heights[k], LAND_MIN)
 
 
+## Todo lo que se explana: cada calle y cada tramo de vía de tren a ras (en viaducto o en túnel no):
+## [desde, hasta, altura desde, altura hasta, media anchura con la acera o el balasto, ¿tablero?].
+func beds() -> Array:
+	var out: Array = []
+	for i: int in map.road_count():
+		out.append([map.road_start(i), map.road_end(i), map.node_y[map.road_a[i]], map.node_y[map.road_b[i]],
+			map.width(i) / 2.0 + map.sidewalk, map.road_bridge[i]])
+	for k: int in map.rail_pts.size() - 1:
+		if map.rail_kind[k] == "suelo" and map.rail_kind[k + 1] == "suelo":
+			var pa: Vector3 = map.rail_pts[k]
+			var pb: Vector3 = map.rail_pts[k + 1]
+			out.append([Vector2(pa.x, pa.z), Vector2(pb.x, pb.z), pa.y - RAIL_BED, pb.y - RAIL_BED, map.rail_half_width, false])
+	return out
+
+
+## Lo que va el suelo bajo el carril en la vía a ras (balasto y traviesas).
+const RAIL_BED: float = 0.5
+
+
 ## Media de cada valor con los de su alrededor (un cuadrado de `r` celdas a cada lado).
 func _box_blur(src: PackedFloat32Array, r: int) -> PackedFloat32Array:
 	var tmp := PackedFloat32Array()
@@ -204,12 +226,16 @@ func _box_blur(src: PackedFloat32Array, r: int) -> PackedFloat32Array:
 ## un vértice del arcén quedara alto (el suavizado lo sube junto a un talud), el triángulo que pasa
 ## bajo la acera haría joroba y el suelo asomaría por el asfalto. En los túneles el monte sigue encima.
 func _clear_road_beds() -> void:
-	for i: int in map.road_count():
-		if map.road_tunnel[i] != 0:
+	var list: Array = beds()
+	for j: int in list.size():
+		if j < map.road_count() and map.road_tunnel[j] != 0:
 			continue
-		var a: Vector2 = map.road_start(i)
-		var b: Vector2 = map.road_end(i)
-		var reach: float = map.width(i) / 2.0 + map.sidewalk + CELL
+		var a: Vector2 = list[j][0]
+		var b: Vector2 = list[j][1]
+		var ya: float = list[j][2]
+		var yb: float = list[j][3]
+		var len2: float = a.distance_squared_to(b)
+		var reach: float = float(list[j][4]) + CELL
 		var lo: Vector2 = Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(reach, reach)
 		var hi: Vector2 = Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(reach, reach)
 		for row: int in range(maxi(0, ceili((lo.y - origin.y) / CELL)), mini(rows, floori((hi.y - origin.y) / CELL) + 1)):
@@ -222,7 +248,7 @@ func _clear_road_beds() -> void:
 				var d: float = v.distance_to(q)
 				# el suelo de otra calzada (el terraplén de una autovía junto a la calle) no se toca
 				if d < reach and (paved[k] == 0 or d < reach - CELL + 0.5):
-					heights[k] = minf(heights[k], map.road_y(i, q))
+					heights[k] = minf(heights[k], lerpf(ya, yb, 0.0 if len2 < 0.001 else (q - a).dot(b - a) / len2))
 
 
 ## Bajo cada paso elevado, el suelo queda a la altura de la calle de abajo hasta una celda más allá

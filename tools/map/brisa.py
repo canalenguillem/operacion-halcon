@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import layout as L  # noqa: E402  (grafo, limpieza y geometría)
+import rail as R  # noqa: E402  (ferrocarril: trazado, rasante, estaciones y cruces)
 
 Vec = tuple[float, float]
 ROOT = Path(__file__).resolve().parents[2]
@@ -1056,7 +1057,7 @@ def street_report(g: L.Graph, streets: list[dict]) -> list[str]:
 # ================================================================== plano
 
 
-def render(path: Path, grid, nodes, node_y, roads) -> None:
+def render(path: Path, grid, nodes, node_y, roads, rail=None) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
     k = 0.25
@@ -1113,6 +1114,17 @@ def render(path: Path, grid, nodes, node_y, roads) -> None:
         if r["bridge"]:
             col = (255, 255, 255)
         d.line([P(a), P(b)], fill=col, width=wd)
+    if rail is not None:  # vía del tren: negra a ras, gris en túnel, morada en viaducto; estaciones en blanco
+        colors = {"suelo": (40, 40, 40), "tunel": (150, 150, 150), "viaducto": (130, 40, 160)}
+        for j in range(len(rail.pts) - 1):  # (no `k`: es la escala que usa P)
+            d.line([P(rail.pts[j]), P(rail.pts[j + 1])], fill=colors[rail.kind[j]], width=4)
+        for st in rail.stations:
+            q = P(rail.pts[st["k"]])
+            d.rectangle([q[0] - 7, q[1] - 7, q[0] + 7, q[1] + 7], fill=(255, 255, 255), outline=(40, 40, 40), width=2)
+        for c in rail.level:
+            q = P(c["pos"])
+            d.line([q[0] - 6, q[1] - 6, q[0] + 6, q[1] + 6], fill=(220, 30, 30), width=3)
+            d.line([q[0] - 6, q[1] + 6, q[0] + 6, q[1] - 6], fill=(220, 30, 30), width=3)
     f = font(14, True)
     for dd in DISTRICTS:
         q = P(dd["label"])
@@ -1154,9 +1166,18 @@ def main() -> None:
     used = sorted({i for key in g.edges for i in key})
     nodes, roads = L.compact(g)
     mark_tunnels(nodes, roads, ys_by_index(used, node_y), grid)
+    ys = [round(node_y[i], 2) for i in used]
+    print("tren…")
+    city = [d["poly"] for d in DISTRICTS if d["id"] in CITY_DISTRICTS]
+    rail = R.Rail(lambda p: sample(grid, p) if L.point_in_poly(p, COAST) else -3.0, nodes, roads, ys,
+                  ROAD_WIDTH, SIDEWALK, lambda p: any(L.point_in_poly(p, c) for c in city))
+    rail.solve()
+    rail.report()
     print("edificios…")
     buildings = place_district_buildings(nodes, roads)
-    ys = [round(node_y[i], 2) for i in used]
+    before = len(buildings)
+    buildings = [b for b in buildings if not rail.corridor_hits(L.rect_corners((b[0], b[1]), (math.cos(-b[2]), math.sin(-b[2])), b[3], b[4]))]
+    print(f"{before - len(buildings)} edificios quitados por la vía del tren")
     cut = max(abs(node_y[i] - sample(grid, g.pos[i])) for i in used if L.point_in_poly(g.pos[i], COAST))
     data = {
         "version": 3,
@@ -1175,7 +1196,7 @@ def main() -> None:
         "beaches": [to_list(b) for b in BEACHES],
         "piers": [],
         "hills": [],
-        "railway": [],
+        "railway": rail.to_json(),
         "districts": [{"id": d["id"], "name": d["name"], "style": d["style"], "poly": to_list(d["poly"])} for d in DISTRICTS],
         "zones": {k: to_list(v) for k, v in ZONES.items()},
         "airport": {"runway": to_list(RUNWAY), "taxiway": to_list(TAXIWAY), "apron": to_list(APRON),
@@ -1196,7 +1217,7 @@ def main() -> None:
     }
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
-    render(OUT_PNG, grid, nodes, ys, roads)
+    render(OUT_PNG, grid, nodes, ys, roads, rail)
     land = sum(1 for row in grid for v in row if v > -2.5) * CELL * CELL / 1e6
     print(f"{len(nodes)} cruces, {len(roads)} tramos ({sum(1 for r in roads if r['bridge'])} de puente), "
           f"{removed} quitados; tierra {land:.1f} km²; mayor desmonte o terraplén {cut:.1f} m; "
