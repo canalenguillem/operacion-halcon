@@ -17,6 +17,7 @@ var effects: Effects
 var air_defense: AirDefense
 var halcon: HalconMission
 var gps: Gps
+var rail: RailTraffic
 var day_night: DayNight
 var game_audio: GameAudio
 var dev: DevTools
@@ -70,6 +71,8 @@ func _ready() -> void:
 	halcon = _system(HalconMission.new()) as HalconMission
 	halcon.setup()
 	gps = _system(Gps.new()) as Gps
+	rail = _system(RailTraffic.new()) as RailTraffic
+	rail.setup()
 	day_night = _system(DayNight.new()) as DayNight
 	day_night.setup()
 	game_audio = _system(GameAudio.new()) as GameAudio

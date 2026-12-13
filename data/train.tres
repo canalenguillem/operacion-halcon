@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="TrainData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/train_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+max_speed = 22.0
+acceleration = 0.9
+deceleration = 1.1
+dwell = 20.0
+crossover = 70.0
+cars = 3
+car_length = 21.5
+car_gap = 1.0
+bogie_spacing = 15.0
+warn_time = 14.0
+clear_margin = 8.0
+gate_speed = 45.0
+hit_speed = 2.0
+hit_damage = 999.0

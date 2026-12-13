@@ -400,7 +400,7 @@ func _build_crossing(c: int) -> void:
 		var post := Node3D.new()
 		post.name = "LevelCrossing_%d" % c
 		post.position = Vector3(base2.x, y, base2.y)
-		post.rotation.y = atan2(-right.x, -right.y)  # el eje X local va hacia el centro de la calzada
+		post.rotation.y = atan2(right.y, -right.x)  # el eje X local va hacia el centro de la calzada (-right)
 		_root.add_child(post)
 		Build.cyl(post, 0.1, 2.8, Vector3(0, 1.4, 0), Color(0.9, 0.9, 0.9))
 		Build.box(post, Vector3(0.3, 1.2, 0.3), Vector3(0, 0.6, 0), Color(0.3, 0.3, 0.32))
