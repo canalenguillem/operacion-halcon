@@ -53,3 +53,9 @@ func test_las_baterias_de_la_base_estan_dentro_y_las_de_ruta_fuera() -> void:
 		assert_true(World.in_base(p))
 	for p: Vector3 in World.ROUTE_SAMS:
 		assert_false(World.in_base(p))
+
+
+func test_no_se_plantan_arboles_en_la_via_del_tren() -> void:
+	var m: CityMap = CityMap.get_default()
+	for k: int in range(0, m.rail_pts.size(), 7):
+		assert_false(World.clear_spot(m.rail_pts[k].x, m.rail_pts[k].z), "vía en (%.0f, %.0f)" % [m.rail_pts[k].x, m.rail_pts[k].z])

@@ -83,6 +83,8 @@ var overpasses: Array[Dictionary] = []
 var roundabouts: Array[Dictionary] = []
 
 var _cells: Dictionary = {}
+## Tramos de vía de tren por celda (como `_cells` con las calles).
+var _rail_cells: Dictionary = {}
 ## Calles que salen de cada cruce.
 var _adj: Array[PackedInt32Array] = []
 var _river_poly: PackedVector2Array = PackedVector2Array()
@@ -132,9 +134,34 @@ func _read_railway(v: Variant) -> void:
 		var sd: Dictionary = s as Dictionary
 		rail_stations.append({"name": str(sd["name"]), "s": float(sd["s"]), "from": float(sd["from"]), "to": float(sd["to"]),
 			"pos": _vec(sd["pos"]), "y": float(sd["y"]), "kind": str(sd["kind"]), "yaw": float(sd["yaw"])})
+	for k: int in rail_pts.size() - 1:
+		var a2 := Vector2(rail_pts[k].x, rail_pts[k].z)
+		var b2 := Vector2(rail_pts[k + 1].x, rail_pts[k + 1].z)
+		for p2: Vector2 in [a2, b2]:
+			var key := Vector2i(floori(p2.x / CELL), floori(p2.y / CELL))
+			if not _rail_cells.has(key):
+				_rail_cells[key] = PackedInt32Array()
+			if not (_rail_cells[key] as PackedInt32Array).has(k):
+				var cell: PackedInt32Array = _rail_cells[key]
+				cell.append(k)
+				_rail_cells[key] = cell
 	for c: Variant in (rd.get("crossings", []) as Array):
 		var cd: Dictionary = c as Dictionary
 		rail_crossings.append({"pos": _vec(cd["pos"]), "s": float(cd["s"]), "road": int(cd["road"]), "y": float(cd["y"])})
+
+
+## Distancia de `p` al borde de la plataforma de la vía del tren (negativa: encima); INF si no hay
+## vía cerca.
+func rail_clearance(p: Vector2) -> float:
+	var best: float = INF
+	var key := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+	for dx: int in [-1, 0, 1]:
+		for dz: int in [-1, 0, 1]:
+			for k: int in (_rail_cells.get(key + Vector2i(dx, dz), PackedInt32Array()) as PackedInt32Array):
+				var a := Vector2(rail_pts[k].x, rail_pts[k].z)
+				var b := Vector2(rail_pts[k + 1].x, rail_pts[k + 1].z)
+				best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) - rail_half_width)
+	return best
 
 
 ## Longitud de la línea de tren.

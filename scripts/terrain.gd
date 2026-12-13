@@ -178,7 +178,8 @@ func build() -> void:
 		heights[k] = maxf(heights[k], LAND_MIN)
 
 
-## Todo lo que se explana: cada calle y cada tramo de vía de tren a ras (en viaducto o en túnel no):
+## Todo lo que se explana: cada calle y cada tramo de vía de tren a ras o en túnel (artificial, como
+## los de las autovías; en viaducto no):
 ## [desde, hasta, altura desde, altura hasta, media anchura con la acera o el balasto, ¿tablero?].
 func beds() -> Array:
 	var out: Array = []
@@ -186,7 +187,7 @@ func beds() -> Array:
 		out.append([map.road_start(i), map.road_end(i), map.node_y[map.road_a[i]], map.node_y[map.road_b[i]],
 			map.width(i) / 2.0 + map.sidewalk, map.road_bridge[i]])
 	for k: int in map.rail_pts.size() - 1:
-		if map.rail_kind[k] == "suelo" and map.rail_kind[k + 1] == "suelo":
+		if map.rail_kind[k] != "viaducto" and map.rail_kind[k + 1] != "viaducto":
 			var pa: Vector3 = map.rail_pts[k]
 			var pb: Vector3 = map.rail_pts[k + 1]
 			out.append([Vector2(pa.x, pa.z), Vector2(pb.x, pb.z), pa.y - RAIL_BED, pb.y - RAIL_BED, map.rail_half_width, false])

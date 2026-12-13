@@ -83,6 +83,8 @@ var sky_mat: ProceduralSkyMaterial
 var lamp_positions: PackedVector3Array = PackedVector3Array()
 ## Postes de farolas y semáforos.
 var lamp_poles: PackedVector2Array = PackedVector2Array()
+## La vía del tren (sus barreras las mueve el tren).
+var railway: RailwayBuilder
 
 
 ## ¿Está el punto dentro del recinto de la base?
@@ -96,7 +98,7 @@ static func dest_distance(p: Vector3) -> float:
 
 
 ## ¿Se puede plantar un árbol aquí? (en tierra, en el campo o en las colinas con villas, lejos de
-## calles y recintos)
+## calles, de la vía del tren y de los recintos)
 static func clear_spot(x: float, z: float) -> bool:
 	var m: CityMap = CityMap.get_default()
 	var p := Vector2(x, z)
@@ -108,7 +110,7 @@ static func clear_spot(x: float, z: float) -> bool:
 	var golf: PackedVector2Array = m.zones.get("golf", PackedVector2Array()) as PackedVector2Array
 	if Geometry2D.is_point_in_polygon(p, golf):
 		return fmod(absf(x * 0.13 + z * 0.07), 1.0) < 0.15  # en el golf, pocos
-	if m.in_zone(p):
+	if m.in_zone(p) or m.rail_clearance(p) < 4.0:  # ni en la vía del tren
 		return false
 	for b: PackedVector2Array in m.beaches:  # ni en la arena
 		if Geometry2D.is_point_in_polygon(p, b):
@@ -206,6 +208,8 @@ func _build_ground() -> void:
 	furniture.build()
 	lamp_positions = furniture.lamp_heads
 	lamp_poles = furniture.poles
+	railway = RailwayBuilder.new(map, terrain, self)
+	railway.build()
 
 	# árboles (solo visuales)
 	var spots: Array[Transform3D] = []

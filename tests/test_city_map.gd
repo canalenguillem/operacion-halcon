@@ -204,3 +204,9 @@ func test_ningun_edificio_pisa_la_via() -> void:
 				hits += 1
 				break
 	assert_eq(hits, 0)
+
+
+func test_distancia_a_la_via_del_tren() -> void:
+	var p: Vector3 = m.rail_pts[100]
+	assert_almost_eq(m.rail_clearance(Vector2(p.x, p.z)), -m.rail_half_width, 0.01, "en el eje")
+	assert_eq(m.rail_clearance(m.island_bounds().position), INF, "lejos")
