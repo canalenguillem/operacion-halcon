@@ -9,7 +9,7 @@ Juego de acción **3D en tercera persona** de una sola misión: robar un coche, 
 - **Godot 4.7.x stable**. Prohibidas las APIs de Godot 3.
 - **GDScript con tipado estático** en todo. `project.godot` trata `untyped_declaration` como error: sin tipo no compila.
 - **3D**, Forward+. Resolución base 1280×720, `stretch/mode = canvas_items`, `stretch/aspect = expand`.
-- Arte 100 % propio, sin packs externos: primitivas por código (`scripts/build.gd`) y modelos/texturas hechos por Claude con las herramientas del equipo (Blender 4.2 por script, GIMP, Python). Audio en `assets/audio/` (ver `docs/CREDITS.md`).
+- Arte: primitivas por código (`scripts/build.gd`), modelos y texturas hechos por Claude (Blender 4.2 por script, GIMP, Python) y, desde la rama `calidad-visual`, también assets externos con licencia que permita redistribuirlos (preferible CC0), apuntados en `docs/CREDITS.md`. Audio en `assets/audio/` (ver `docs/CREDITS.md`).
 - Tests con **GUT 9.x** en `addons/gut`.
 - Plataforma: escritorio (se desarrolla en Linux y en Windows). En Windows: `GODOT=/c/Users/Toni/Godot/Godot_v4.7.2-stable_win64_console.exe ./tools/check.sh` desde Git Bash.
 
@@ -31,6 +31,7 @@ godot --path . -- --test-jet                            # empezar volando
 godot --path . -- --test-takeoff                        # despegue automático (imprime el estado cada segundo)
 godot --path . -- --menu | --pause | --controls | --options | --map   # abrir directamente esa pantalla
 godot --path . -- --shot=/ruta/captura.png              # se combina con los anteriores: captura a los 2,5 s y sale
+godot --path . -- --quality=0|1|2                       # calidad normal, alta o ultra, sin guardarla
 godot --path . -- --fps                                 # imprime fps y llamadas de dibujo cada segundo
 godot --path . -- --hour=22 --cine=250,500,700,220      # hora del día y vista aérea girando (x,z,radio,altura)
 godot --headless --path . -s res://tools/road_audit.gd  # obstáculos y postes sobre las calzadas
@@ -51,7 +52,7 @@ scripts/           # main (raíz) y sistemas: camera_rig, driving, combat, effec
                    # interfaz: ui_style, hud, radar, map_draw, map_screen, road_router, loading_screen
                    # world, city_map (datos de la isla), terrain (relieve), city_builder, buildings_builder, street_furniture, hud, menu, settings, sfx, camera_logic, build, humanoid, layers, mission_state, vehicle
                    # y por actor: <actor>.gd, <actor>_logic.gd, <actor>_data.gd (player, car, jet, soldier, missile)
-data/              # player.tres, car.tres, jet.tres, soldier.tres, missile.tres, day_night.tres; map/streets.json (red de calles, a mano), map/city.json (generado)
+data/              # player.tres, car.tres, jet.tres, soldier.tres, missile.tres, day_night.tres, graphics_*.tres (niveles de calidad); map/streets.json (red de calles, a mano), map/city.json (generado)
 shaders/           # facade.gdshader (fachadas con ventanas que se encienden de noche)
 assets/audio/      # sfx/*.ogg, music/mission.ogg
 tests/             # test_*.gd (GUT)

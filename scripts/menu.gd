@@ -278,6 +278,16 @@ func _build_options() -> void:
 	_label("Gráficos", 18, UiStyle.ACCENT)
 	_check("Pantalla completa", Settings.fullscreen, func(on: bool) -> void: Settings.fullscreen = on)
 	_check("Sincronización vertical (sin tirones de imagen)", Settings.vsync, func(on: bool) -> void: Settings.vsync = on)
+	var quality := OptionButton.new()
+	quality.add_theme_font_size_override("font_size", 18)
+	for n: String in Settings.QUALITY_NAMES:
+		quality.add_item("Calidad: " + n)
+	quality.selected = Settings.quality
+	quality.item_selected.connect(func(i: int) -> void:
+		Settings.quality = i
+		Settings.save_file()
+		options_changed.emit())
+	_box.add_child(quality)
 	var shadows := OptionButton.new()
 	shadows.add_theme_font_size_override("font_size", 18)
 	for n: String in Settings.SHADOW_NAMES:

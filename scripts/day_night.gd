@@ -37,24 +37,26 @@ func tick(dt: float) -> void:
 ## Aplica la hora actual al cielo, las luces y los materiales.
 func apply() -> void:
 	var w: World = main.world
+	var g: GraphicsData = Settings.graphics()
 	var day: float = DayNightLogic.daylight(hour)
 	var night: float = DayNightLogic.lights_on(hour)
 	var elevation: float = DayNightLogic.sun_elevation(hour)
 	w.sun.rotation_degrees = Vector3(-maxf(elevation, -10.0), DayNightLogic.sun_azimuth(hour), 0)
-	w.sun.light_energy = 1.25 * day
+	w.sun.light_energy = 1.25 * day * g.sun_scale
 	w.sun.light_color = Color(1, 1, 1).lerp(Color(1.0, 0.7, 0.45), DayNightLogic.dusk(hour))
 	w.sun.visible = elevation > -8.0
 	w.moon.light_energy = 0.22 * (1.0 - day)
 	w.moon.visible = day < 0.95
-	var top: Color = DayNightLogic.sky_top(hour)
+	var top: Color = DayNightLogic.sky_top(hour) * g.sky_scale
 	var horizon: Color = DayNightLogic.sky_horizon(hour)
 	w.sky_mat.sky_top_color = top
 	w.sky_mat.sky_horizon_color = horizon
 	w.sky_mat.ground_horizon_color = horizon
 	w.sky_mat.ground_bottom_color = Color(0.35, 0.4, 0.35) * maxf(day, 0.12)
 	w.env.fog_light_color = horizon
-	w.env.ambient_light_energy = lerpf(2.4, 1.0, day)
+	w.env.ambient_light_energy = lerpf(2.4 * g.night_ambient_scale, g.ambient_scale, day)
 	w.env.glow_intensity = lerpf(0.8, 1.0, night)
+	w.env.adjustment_contrast = lerpf(1.0, g.contrast, day)  # de noche, el contraste lo dejaría todo negro
 	Build.set_night(night)
 	var on: bool = night > 0.3
 	for l: OmniLight3D in _lights:

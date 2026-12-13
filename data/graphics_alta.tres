@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="GraphicsData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/graphics_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+tonemap = 4
+exposure = 1.6
+contrast = 1.1
+saturation = 1.2
+sun_scale = 1.8
+ambient_scale = 0.75
+night_ambient_scale = 2.5
+sky_scale = 0.9
+glow_threshold = 5.0
+fog_density = 0.00009
+aerial_perspective = 0.5
+ssao = true
+ssil = true
+ssr = true
+msaa = 2
+screen_aa = 1
+shadow_atlas = 8192
+shadow_filter = 3

@@ -96,6 +96,14 @@ Isla original de ~29 km²: ciudad partida por una ría (casco viejo en una colin
 - [ ] **Humano (fase 6):** volar sobre la sierra, la meseta y el valle (¿se distinguen pinar, olivar y viña? ¿se nota dónde dejan de dibujarse, `tree_range` y `low_range`?); conducir por una carretera de la meseta (¿los muros molestan o se ven como bordillos?) y chocar con uno; bajar a las calas; mirar la ciudad de lejos de día y de noche (¿desaparece algo raro al alejarse?); decir si va más fluido que antes y cuánto tarda en cargar (~21 s aquí)
 - [ ] Fase 7: misión ajustada, mapa y GPS, tests y documentación al día
 
+## M10 — Calidad visual (rama `calidad-visual`)
+Una calle del Centro con mucho más detalle como prueba; si convence y va fluida, se extiende por barrios. Se aceptan assets externos (preferible CC0).
+- [x] Paso 1: niveles de calidad Normal, Alta y Ultra en Opciones (`GraphicsData`, `data/graphics_*.tres`): tono AgX, sombra de contacto, rebote de luz, reflejos y suavizado de bordes; Ultra añade iluminación global
+- [ ] **Humano (paso 1):** comparar Normal, Alta y Ultra de día y de noche, a pie, en coche y en el caza (¿colores, oscuridad de noche, fluidez? `exposure`, `ambient_scale`, `night_ambient_scale`)
+- [ ] Paso 2: materiales con relieve en asfalto, aceras y fachadas
+- [ ] Paso 3: bajos con escaparates, toldos, cornisas y letreros
+- [ ] Paso 4: coche y personaje nuevos
+
 ## Por decidir
 - Policía y tráfico en la ciudad, más misiones, armas en el caza, modo online (skill `juego-online`).
 - Rendimiento: si hiciera falta más, trocear `CityFlat` y versión de lejos (LOD) de los edificios (en la fase 6 no compensó).

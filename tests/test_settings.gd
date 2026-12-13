@@ -34,12 +34,14 @@ func test_guardar_y_cargar_conserva_las_opciones() -> void:
 	Settings.fullscreen = true
 	Settings.vsync = false
 	Settings.shadows = 0
+	Settings.quality = 2
 	Settings.save_file()
 	Settings.reset()
 	Settings.load_file()
 	assert_true(Settings.fullscreen)
 	assert_false(Settings.vsync)
 	assert_eq(Settings.shadows, 0)
+	assert_eq(Settings.quality, 2)
 	assert_eq(Settings.volume, 0.25)
 	assert_eq(Settings.music_volume, 0.0)
 	assert_eq(Settings.mouse_scale, 2.0)
@@ -52,9 +54,11 @@ func test_cargar_corrige_valores_fuera_de_rango() -> void:
 	Settings.difficulty = 7
 	Settings.best_time = -5.0
 	Settings.shadows = 9
+	Settings.quality = 9
 	Settings.save_file()
 	Settings.load_file()
 	assert_eq(Settings.shadows, 2)
+	assert_eq(Settings.quality, 2)
 	assert_eq(Settings.mouse_scale, Settings.SENSITIVITY_MAX)
 	assert_eq(Settings.difficulty, 2)
 	assert_eq(Settings.best_time, 0.0)
@@ -102,3 +106,9 @@ func test_normal_no_cambia_nada() -> void:
 func test_hay_un_valor_por_cada_dificultad() -> void:
 	assert_eq(Settings.SOLDIER_DAMAGE.size(), Settings.DIFFICULTY_NAMES.size())
 	assert_eq(Settings.SAM_RELOAD.size(), Settings.DIFFICULTY_NAMES.size())
+
+
+func test_hay_ajustes_para_cada_calidad() -> void:
+	assert_eq(Settings.QUALITY_DATA.size(), Settings.QUALITY_NAMES.size())
+	Settings.quality = 0
+	assert_false(Settings.graphics().ssao, "la calidad normal no lleva efectos caros")

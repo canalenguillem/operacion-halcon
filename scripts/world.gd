@@ -138,8 +138,32 @@ func build() -> void:
 	MeshMerger.merge(self, moving, MERGE_CHUNK, MERGE_RANGE)
 
 
-## Aplica la calidad de sombras de las opciones.
+## Aplica la calidad gráfica y de sombras de las opciones. La fuerza del sol, el cielo y la luz
+## ambiente las pone `DayNight` con los multiplicadores del mismo nivel.
 func apply_graphics() -> void:
+	var g: GraphicsData = Settings.graphics()
+	env.tonemap_mode = g.tonemap
+	env.tonemap_exposure = g.exposure
+	env.adjustment_enabled = g.contrast != 1.0 or g.saturation != 1.0
+	env.adjustment_contrast = g.contrast
+	env.adjustment_saturation = g.saturation
+	env.glow_hdr_threshold = g.glow_threshold
+	env.fog_density = g.fog_density
+	env.fog_aerial_perspective = g.aerial_perspective
+	env.ssao_enabled = g.ssao
+	env.ssao_radius = g.ssao_radius
+	env.ssao_intensity = g.ssao_intensity
+	env.ssil_enabled = g.ssil
+	env.ssr_enabled = g.ssr
+	env.ssr_max_steps = g.ssr_steps
+	env.sdfgi_enabled = g.sdfgi
+	env.sdfgi_cascades = g.sdfgi_cascades
+	env.sdfgi_min_cell_size = g.sdfgi_cell
+	RenderingServer.directional_shadow_atlas_set_size(g.shadow_atlas, true)
+	RenderingServer.directional_soft_shadow_filter_set_quality(g.shadow_filter)
+	if is_inside_tree():
+		get_viewport().msaa_3d = g.msaa
+		get_viewport().screen_space_aa = g.screen_aa
 	sun.shadow_enabled = Settings.shadows > 0
 	sun.directional_shadow_max_distance = Settings.SHADOW_DISTANCE[Settings.shadows]
 

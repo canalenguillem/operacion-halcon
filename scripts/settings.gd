@@ -10,6 +10,13 @@ const SAM_RELOAD: Array[float] = [1.6, 1.0, 0.65]
 const SHADOW_NAMES: Array[String] = ["Sin sombras", "Medias", "Altas"]
 ## Distancia a la que llegan las sombras del sol según la calidad (m).
 const SHADOW_DISTANCE: Array[float] = [0.0, 150.0, 350.0]
+const QUALITY_NAMES: Array[String] = ["Normal", "Alta", "Ultra"]
+## Ajustes de cada nivel de calidad, en el mismo orden que `QUALITY_NAMES`.
+const QUALITY_DATA: Array[GraphicsData] = [
+	preload("res://data/graphics_normal.tres"),
+	preload("res://data/graphics_alta.tres"),
+	preload("res://data/graphics_ultra.tres"),
+]
 const SENSITIVITY_MIN: float = 0.3
 const SENSITIVITY_MAX: float = 3.0
 
@@ -28,6 +35,8 @@ static var fullscreen: bool = false
 static var vsync: bool = true
 ## Calidad de las sombras: 0 sin sombras, 1 medias, 2 altas.
 static var shadows: int = 2
+## Calidad de la luz y los efectos: 0 normal, 1 alta, 2 ultra.
+static var quality: int = 1
 
 
 static func reset() -> void:
@@ -39,6 +48,7 @@ static func reset() -> void:
 	fullscreen = false
 	vsync = true
 	shadows = 2
+	quality = 1
 
 
 static func load_file() -> void:
@@ -54,6 +64,7 @@ static func load_file() -> void:
 	fullscreen = bool(cfg.get_value("graphics", "fullscreen", false))
 	vsync = bool(cfg.get_value("graphics", "vsync", true))
 	shadows = clampi(int(cfg.get_value("graphics", "shadows", 2)), 0, SHADOW_NAMES.size() - 1)
+	quality = clampi(int(cfg.get_value("graphics", "quality", 1)), 0, QUALITY_NAMES.size() - 1)
 
 
 static func save_file() -> void:
@@ -66,6 +77,7 @@ static func save_file() -> void:
 	cfg.set_value("graphics", "fullscreen", fullscreen)
 	cfg.set_value("graphics", "vsync", vsync)
 	cfg.set_value("graphics", "shadows", shadows)
+	cfg.set_value("graphics", "quality", quality)
 	cfg.save(path)
 
 
@@ -95,6 +107,10 @@ static func soldier_damage_scale() -> float:
 
 static func sam_reload_scale() -> float:
 	return SAM_RELOAD[difficulty]
+
+
+static func graphics() -> GraphicsData:
+	return QUALITY_DATA[quality]
 
 
 ## Aplica pantalla completa y sincronización vertical a la ventana (no hace nada sin pantalla).

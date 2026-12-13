@@ -5,6 +5,7 @@ extends Node
 ##                   [--menu] [--pause] [--controls] [--options] [--map] [--shot=/ruta/captura.png] [--fps]
 ##                   [--cine=x,z,radio,altura]  (vista aérea girando alrededor de un punto)  [--hour=21.5]
 ##                   [--cine-angle=grados] [--cine-speed=rad/s] (0: vista quieta)
+##                   [--quality=0|1|2]  (normal, alta o ultra, sin guardarlo)
 ##                   [--ultra]  (la máxima calidad gráfica, para capturas)  [--shot-delay=segundos]
 
 var main: Main
@@ -44,6 +45,10 @@ func parse_args() -> bool:
 			main.camera.set("_cine_angle", deg_to_rad(float(a.trim_prefix("--cine-angle="))))
 		elif a.begins_with("--cine-speed="):
 			main.camera.cine_speed = float(a.trim_prefix("--cine-speed="))
+		elif a.begins_with("--quality="):
+			Settings.quality = clampi(int(a.trim_prefix("--quality=")), 0, Settings.QUALITY_NAMES.size() - 1)
+			main.world.apply_graphics()
+			main.day_night.apply()
 		elif a == "--ultra":
 			_ultra_quality()
 		elif a.begins_with("--hour="):
