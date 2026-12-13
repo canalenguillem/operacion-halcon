@@ -2,7 +2,8 @@ class_name Countryside
 extends RefCounted
 ## La vegetación del campo por zonas (`biome`): pinares en la sierra y en las laderas empinadas,
 ## olivares en filas en las lomas, viñas en la meseta, cañaverales junto al río y en las marismas,
-## y prado con algún árbol suelto. Las parcelas (de `parcel` metros) deciden si una loma es olivar
+## y prado con algún árbol suelto; muros de piedra seca junto a las carreteras del campo y rocas en
+## la costa (más grandes y juntas en las calas), estos dos con colisión. Las parcelas (de `parcel` metros) deciden si una loma es olivar
 ## o prado y si la meseta es viña. Todo con `MultiMesh` en trozos con distancia de dibujo, y siempre
 ## igual (cada sitio tiene su número fijo). Los colores del suelo de cada zona (`ground_tint`) los
 ## pinta `Terrain`, para que de lejos, donde ya no se dibujan los árboles, el monte siga siendo pinar.
@@ -15,6 +16,8 @@ const OLIVE: Color = Color(0.42, 0.5, 0.34)
 const MEADOW_TREE: Color = Color(0.24, 0.42, 0.14)
 const REED: Color = Color(0.55, 0.6, 0.32)
 const VINE: Color = Color(0.3, 0.46, 0.18)
+const STONE: Color = Color(0.5, 0.45, 0.36)
+const ROCK: Color = Color(0.5, 0.47, 0.42)
 ## Giros posibles de las filas de cada parcela (radianes).
 const ROW_ANGLES: Array[float] = [0.0, 0.35, -0.3, 1.2, 0.8, -1.0]
 
@@ -28,6 +31,7 @@ var counts: Dictionary = {}
 var planted: PackedVector2Array = PackedVector2Array()
 var _parts: Dictionary = {}
 var _mat: StandardMaterial3D
+var _body: StaticBody3D
 
 
 func _init(m: CityMap, t: Terrain, p: Node3D) -> void:
@@ -114,7 +118,14 @@ func build() -> void:
 	_mat.vertex_color_use_as_albedo = true
 	_mat.vertex_color_is_srgb = true
 	_mat.roughness = 1.0
+	_body = StaticBody3D.new()
+	_body.name = "CountrySolid"
+	parent.add_child(_body)
 	var area: Rect2 = map.island_bounds()
+	for i: int in map.road_count():
+		if map.road_type[i] == "carretera" and not map.road_bridge[i]:
+			_walls(i)
+	_coast_rocks()
 	# pinos, árboles del prado y cañas: en una rejilla con un poco de desorden
 	var step: float = data.grid
 	for gz: int in int(area.size.y / step) + 1:
@@ -179,6 +190,113 @@ func _parcel(corner: Vector2) -> void:
 				_olive(p, hash_int(int(p.x * 7.0) ^ int(p.y * 13.0)))
 			v2 += data.olive_step
 		u2 += data.olive_step
+
+
+## Muros de piedra seca a los dos lados de la carretera `i`, por tramos, donde es campo.
+func _walls(i: int) -> void:
+	var a: Vector2 = map.road_start(i)
+	var b: Vector2 = map.road_end(i)
+	var length: float = a.distance_to(b)
+	if length < 2.0:
+		return
+	var d: Vector2 = (b - a) / length
+	var n: Vector2 = d.orthogonal()
+	var off: float = map.width(i) / 2.0 + data.wall_offset
+	# la carretera está troceada en tramos cortos: el muro sigue de uno a otro y solo se corta en los
+	# cruces de verdad (más de dos calles)
+	var t0: float = 12.0 if map.edges_at(map.road_a[i]).size() > 2 else 0.0
+	var t1: float = length - (12.0 if map.edges_at(map.road_b[i]).size() > 2 else 0.0)
+	var pieces: int = maxi(1, roundi((t1 - t0) / data.wall_segment))
+	var seg: float = (t1 - t0) / pieces
+	if seg < 2.0:
+		return
+	for k: int in pieces:
+		var t: float = t0 + k * seg
+		for s: float in [1.0, -1.0]:
+			var roll: int = hash_int(i * 7349 + k * 31 + (1 if s > 0.0 else 0))
+			if roll % 100 >= data.wall_fill:
+				continue
+			var p: Vector2 = a + d * t + n * s * off
+			var q: Vector2 = p + d * seg
+			var mid: Vector2 = (p + q) / 2.0
+			if not _wall_spot(p) or not _wall_spot(q) or not _wall_spot(mid):
+				continue
+			var p3 := Vector3(p.x, terrain.surface(p), p.y)
+			var q3 := Vector3(q.x, terrain.surface(q), q.y)
+			var dir: Vector3 = q3 - p3
+			var basis: Basis = Basis.looking_at(dir.normalized(), Vector3.UP)
+			var size := Vector3(data.wall_width, data.wall_height + 0.4 + float(roll % 7 - 3) * 0.06, dir.length())
+			var center: Vector3 = (p3 + q3) / 2.0 + Vector3(0, size.y / 2.0 - 0.4, 0)
+			_add_t("stone", Transform3D(basis * Basis.from_scale(size), center), STONE.lerp(Color(0.42, 0.38, 0.32), float(roll % 10) / 10.0), data.tree_range)
+			_solid(Transform3D(basis, center), size)
+			counts["muro"] = int(counts.get("muro", 0)) + 1
+			planted.append(mid)
+
+
+## Sitio para un tramo de muro: campo (fuera de barrios, recintos y la base), lejos de cualquier
+## calzada y de la vía.
+func _wall_spot(p: Vector2) -> bool:
+	return map.on_land(p) and map.district_at(p) == "" and not map.in_zone(p) and not World.in_base(Vector3(p.x, 0, p.y)) \
+		and map.road_clearance(p) > data.wall_offset - 1.0 and map.rail_clearance(p) > 3.0
+
+
+## Rocas por la orilla de la isla, unas en tierra y otras asomando del agua; en las calas, más.
+func _coast_rocks() -> void:
+	var coves: Array[Vector2] = []
+	for id: String in data.cove_ids:
+		coves.append(map.poi(id))
+	var coast: PackedVector2Array = map.island
+	for e: int in coast.size():
+		var a: Vector2 = coast[e]
+		var b: Vector2 = coast[(e + 1) % coast.size()]
+		var length: float = a.distance_to(b)
+		if length < 0.1:
+			continue
+		var d: Vector2 = (b - a) / length
+		var t: float = 0.0
+		var k: int = 0
+		while t < length:
+			var p: Vector2 = a + d * t
+			t += data.rock_step
+			k += 1
+			var cove: bool = false
+			for c: Vector2 in coves:
+				cove = cove or p.distance_to(c) < data.cove_radius
+			var roll: int = hash_int(e * 92821 + k * 613)
+			if roll % 100 >= (data.cove_fill if cove else data.rock_fill):
+				continue
+			# hacia dentro o hacia fuera de la orilla, según el número
+			var n: Vector2 = d.orthogonal()
+			if not map.on_land(p + n * 6.0):
+				n = -n
+			var into: float = float((roll / 100) % 140) / 10.0 - 5.0  # de 5 m en el agua a 9 m en tierra
+			var q: Vector2 = p + n * into
+			if map.district_at(q) != "" or map.road_clearance(q) < 6.0 or map.rail_clearance(q) < 4.0 or _in_beach(q):
+				continue
+			var size: float = (2.0 + float((roll / 14000) % 40) / 10.0) * (data.cove_scale if cove else 1.0)
+			var ground: float = terrain.surface(q) if map.on_land(q) else -1.6
+			var basis := Basis.from_euler(Vector3(float(roll % 7) * 0.2, float(roll % 13) * 0.5, float(roll % 5) * 0.2))
+			var scale := Vector3(size * 1.3, size * 0.8, size)
+			var center := Vector3(q.x, ground + size * 0.15, q.y)
+			_add_t("rock", Transform3D(basis * Basis.from_scale(scale), center), ROCK.lerp(Color(0.42, 0.4, 0.37), float(roll % 10) / 10.0), data.tree_range)
+			_solid(Transform3D(basis, center), scale * 0.8)
+			counts["roca"] = int(counts.get("roca", 0)) + 1
+
+
+func _in_beach(p: Vector2) -> bool:
+	for b: PackedVector2Array in map.beaches:
+		if Geometry2D.is_point_in_polygon(p, b):
+			return true
+	return false
+
+
+func _solid(t: Transform3D, size: Vector3) -> void:
+	var cs := CollisionShape3D.new()
+	var sh := BoxShape3D.new()
+	sh.size = size
+	cs.shape = sh
+	cs.transform = t
+	_body.add_child(cs)
 
 
 func _inside(p: Vector2, corner: Vector2) -> bool:
@@ -259,7 +377,8 @@ func _add_t(shape: String, t: Transform3D, color: Color, range_end: float) -> vo
 
 
 func _flush() -> void:
-	var meshes: Dictionary = {"trunk": _cyl(0.5, 0.5, 6), "ball": _ball(), "cone": _cyl(0.0, 0.5, 7), "reed": _cyl(0.03, 0.5, 5), "vine": BoxMesh.new()}
+	var meshes: Dictionary = {"trunk": _cyl(0.5, 0.5, 6), "ball": _ball(), "cone": _cyl(0.0, 0.5, 7), "reed": _cyl(0.03, 0.5, 5),
+		"vine": BoxMesh.new(), "stone": BoxMesh.new(), "rock": _rock()}
 	for key: String in _parts:
 		var entry: Dictionary = _parts[key]
 		var ts: Array = entry["t"]
@@ -290,6 +409,16 @@ static func _cyl(top: float, bottom: float, segments: int) -> CylinderMesh:
 	c.radial_segments = segments
 	c.rings = 1
 	return c
+
+
+## Roca: una esfera de pocas caras (se ve facetada); cada una se deforma y se gira distinto.
+static func _rock() -> SphereMesh:
+	var s := SphereMesh.new()
+	s.radius = 0.5
+	s.height = 1.0
+	s.radial_segments = 6
+	s.rings = 3
+	return s
 
 
 static func _ball() -> SphereMesh:

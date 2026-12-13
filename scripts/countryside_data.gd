@@ -36,6 +36,23 @@ extends Resource
 ## Largo de cada tramo de fila de viña (cada uno se apoya en el terreno).
 @export var vine_segment: float = 16.0
 
+@export_group("Muros y rocas")
+## Muros de piedra seca a los lados de las carreteras del campo: distancia al borde de la calzada,
+## largo de cada tramo, alto, grueso y cuántos tramos de cada 100 se ponen (el resto son portillos).
+@export var wall_offset: float = 4.5
+@export var wall_segment: float = 8.0
+@export var wall_height: float = 1.0
+@export var wall_width: float = 0.7
+@export var wall_fill: int = 70
+## Rocas en la costa: cada cuánto se prueba (por la orilla), cuántas de cada 100 se ponen, y en las
+## calas (a menos de `cove_radius` de su punto) cuántas y cuánto más grandes.
+@export var rock_step: float = 14.0
+@export var rock_fill: int = 35
+@export var cove_ids: PackedStringArray = PackedStringArray(["cala_negra", "cala_morena"])
+@export var cove_radius: float = 260.0
+@export var cove_fill: int = 90
+@export var cove_scale: float = 1.8
+
 @export_group("Dibujo")
 ## Lado de los trozos y distancias a las que se dejan de dibujar los árboles y lo bajo (viñas, cañas).
 @export var chunk: float = 800.0

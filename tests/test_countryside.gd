@@ -33,13 +33,15 @@ func test_se_planta_de_todo_y_nada_en_la_ciudad_las_calles_ni_la_via() -> void:
 	add_child(root)
 	var c := Countryside.new(m, terrain, root)
 	c.build()
-	for kind: String in ["pino", "pino_cono", "olivo", "vina", "cana", "arbol"]:
+	for kind: String in ["pino", "pino_cono", "olivo", "vina", "cana", "arbol", "muro", "roca"]:
 		assert_gt(int(c.counts.get(kind, 0)), 50, kind)
 	var bad: int = 0
 	for k: int in range(0, c.planted.size(), 7):
 		var p: Vector2 = c.planted[k]
 		var dist: String = m.district_at(p)
-		if not m.on_land(p) or (dist != "" and dist != "altos") or m.road_clearance(p) < 5.0 or m.rail_clearance(p) < 3.0:
+		if not m.on_land(p) or (dist != "" and dist != "altos") or m.road_clearance(p) < 3.0 or m.rail_clearance(p) < 3.0:
 			bad += 1
 	assert_eq(bad, 0)
+	var body: StaticBody3D = root.get_node("CountrySolid")
+	assert_gt(body.get_child_count(), 200, "muros y rocas chocan")
 	root.free()
