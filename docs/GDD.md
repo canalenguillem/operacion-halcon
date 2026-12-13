@@ -27,6 +27,10 @@ Empezar → Robar coche → Llegar a la base → Robar caza → Despegar y huir 
 
 Se pierde si el jugador muere, si el caza que pilota se destruye o si no quedan cazas.
 
+## La ciudad
+
+Puerto Brisa tiene barrios con carácter propio: el Centro de rascacielos con la Torre Brisa, el Ensanche de manzanas con chaflán, barrios de bloques, el Barrio del Farol (la zona roja: casas viejas con bares y clubs de neón), Las Cañas (la zona de droga: chabolas, coches quemados y hogueras), el polígono de La Fundición con la central térmica, el puerto, Los Altos con las mansiones y los pueblos de la sierra. Los edificios singulares (ayuntamiento, hospital, comisaría, casino, museo, universidad…) están junto a su lugar del mapa. Por ahora es decorado: nadie vive en las zonas roja y de droga.
+
 ## Reglas
 
 - **Nivel de búsqueda** (0-5 estrellas): 1 al robar un coche, 4 al ser detectado en la base, 5 al robar el caza. Por ahora solo se muestra; en la ciudad no hay policía.
