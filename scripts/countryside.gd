@@ -315,7 +315,7 @@ func _pine(p: Vector2, roll: int) -> void:
 	if (roll / 13) % 100 < 65:  # pino piñonero: tronco alto y copa ancha y plana
 		var h: float = 7.0 * s
 		_add("trunk", at + Vector3(0, h / 2.0, 0), Vector3(0.5, h, 0.5) * Vector3(s, 1, s), TRUNK, data.tree_range)
-		_add("ball", at + Vector3(0, h + 0.8, 0), Vector3(7.5 * s, 2.8 * s, 7.5 * s), crown, data.tree_range)
+		_add("pine", at + Vector3(0, h + 0.8, 0), Vector3(7.5 * s, 2.8 * s, 7.5 * s), crown, data.tree_range)
 		counts["pino"] = int(counts.get("pino", 0)) + 1
 	else:  # pino de copa en cono
 		_add("trunk", at + Vector3(0, 1.5 * s, 0), Vector3(0.45 * s, 3.0 * s, 0.45 * s), TRUNK, data.tree_range)
@@ -377,7 +377,7 @@ func _add_t(shape: String, t: Transform3D, color: Color, range_end: float) -> vo
 
 
 func _flush() -> void:
-	var meshes: Dictionary = {"trunk": _cyl(0.5, 0.5, 6), "ball": _ball(), "cone": _cyl(0.0, 0.5, 7), "reed": _cyl(0.03, 0.5, 5),
+	var meshes: Dictionary = {"trunk": _cyl(0.5, 0.5, 6), "ball": Foliage.ball(Foliage.LEAF), "pine": Foliage.ball(Foliage.PINE), "cone": Foliage.cone(), "reed": _cyl(0.03, 0.5, 5),
 		"vine": BoxMesh.new(), "stone": BoxMesh.new(), "rock": _rock()}
 	for key: String in _parts:
 		var entry: Dictionary = _parts[key]
@@ -393,7 +393,7 @@ func _flush() -> void:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Country_" + key.replace("|", "_")
 		mmi.multimesh = mm
-		mmi.material_override = _mat
+		mmi.material_override = Foliage.material() if entry["shape"] in ["ball", "pine", "cone"] else _mat
 		mmi.visibility_range_end = float(entry["range"])
 		mmi.visibility_range_end_margin = 100.0
 		if entry["shape"] in ["reed", "vine"]:
@@ -418,13 +418,4 @@ static func _rock() -> SphereMesh:
 	s.height = 1.0
 	s.radial_segments = 6
 	s.rings = 3
-	return s
-
-
-static func _ball() -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = 0.5
-	s.height = 1.0
-	s.radial_segments = 8
-	s.rings = 4
 	return s

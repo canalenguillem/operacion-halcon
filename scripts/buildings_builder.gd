@@ -30,6 +30,14 @@ const FACADE: Dictionary = {
 }
 ## Tipos que en la mitad de los edificios llevan la fachada de pilares.
 const PILLARS: Array[String] = ["torre", "bloque", "hotel"]
+## Tipos con locales en los bajos, medidas de cada local (m) y hasta qué distancia de la calzada se ponen.
+const SHOPS: Array[String] = ["torre", "bloque", "hotel"]
+const SHOP_WIDTH: float = 5.5
+const SHOP_HEIGHT: float = 4.1
+const SHOP_BURIED: float = 1.2
+const SHOP_DEPTH: float = 0.4
+const SHOP_ROAD: float = 14.0
+const AWNINGS: Array[Color] = [Color(0.6, 0.12, 0.1), Color(0.1, 0.3, 0.22), Color(0.12, 0.2, 0.42), Color(0.75, 0.5, 0.12), Color(0.35, 0.12, 0.2)]
 const NEON: Array[Color] = [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(1.0, 0.75, 0.2), Color(0.6, 0.3, 1.0)]
 ## Rótulos de los bares y clubs de la zona roja (Barrio del Farol): uno de cada tres edificios.
 const CLUB_NAMES: Array[String] = ["CLUB VENUS", "BAR LUNA", "LA PERLA", "CABARET", "SALÓN ROJO", "TERCIOPELO",
@@ -132,6 +140,8 @@ func _building(i: int) -> void:
 		facade = "pillars"
 	_add("body_" + facade, box, Build.facade_mat(facade), _box_t(base, yaw, size), col)
 	_collide(base, yaw, size)
+	if SHOPS.has(kind):
+		_shops(base, yaw, size, v, col)
 	var top: Vector3 = base + Vector3(0, size.y, 0)
 	var plain: Material = Build.facade_mat("plain")
 	match kind:
@@ -172,6 +182,39 @@ func _building(i: int) -> void:
 					var at: Vector3 = base + _local(yaw, s * (size.x / 2.0 + 0.15), -size.z / 2.0 - 0.15)
 					_add("neon", box, Build.glow_mat(), _box_t(at + Vector3(0, 3.0, 0), yaw, Vector3(0.35, size.y - 4.0, 0.35)), neon)
 				_add("neon", box, Build.glow_mat(), _box_t(base + _local(yaw, 0.0, -size.z / 2.0 - 0.2) + Vector3(0, 3.2, 0), yaw, Vector3(size.x * 0.8, 0.4, 0.3)), neon)
+
+
+## Locales en las caras que dan a una calle, cada uno a la altura de su acera; algunos con toldo o
+## banderola. Las torres y los hoteles llevan a veces un cartel grande en la fachada.
+func _shops(base: Vector3, yaw: float, size: Vector3, v: int, col: Color) -> void:
+	var box: Mesh = _unit_box()
+	var stone: Color = col.lerp(Color(0.5, 0.48, 0.45), 0.6)
+	for face: int in 4:
+		var turn: float = yaw + face * PI / 2.0
+		var width: float = size.x if face % 2 == 0 else size.z
+		var front: float = -(size.z if face % 2 == 0 else size.x) / 2.0
+		var n: int = maxi(1, roundi(width / SHOP_WIDTH))
+		var w: float = width / n
+		for k: int in n:
+			var x: float = (k + 0.5) * w - width / 2.0
+			var at: Vector3 = base + _local(turn, x, front - SHOP_DEPTH / 2.0)
+			var out: Vector3 = base + _local(turn, x, front - 1.0)
+			if map.road_clearance(Vector2(out.x, out.z)) > SHOP_ROAD:
+				continue
+			at.y = terrain.surface(Vector2(out.x, out.z)) + 0.05
+			if at.y + SHOP_HEIGHT > base.y + size.y - 1.0:
+				continue
+			_add("shop", box, Build.street_mat("shop"), _box_t(at - Vector3(0, SHOP_BURIED, 0), turn, Vector3(w, SHOP_HEIGHT + SHOP_BURIED, SHOP_DEPTH)), stone)
+			var roll: int = absi(hash(Vector3i(v, face, k) + Vector3i(roundi(base.x), 0, roundi(base.z))))
+			if roll % 100 < 35:
+				var slope := Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, -0.35) * Basis.from_scale(Vector3(w - 0.7, 0.05, 1.5))
+				_add("awning", box, Build.street_mat("awning"), Transform3D(slope, at + _local(turn, 0.0, -0.85) + Vector3(0, 2.72, 0)), AWNINGS[(roll / 100) % AWNINGS.size()])
+			elif roll % 100 < 50:
+				_add("ad", box, Build.street_mat("ad"), _box_t(at + _local(turn, w / 2.0 - 0.3, -0.65) + Vector3(0, SHOP_HEIGHT + 0.2, 0), turn + PI / 2.0, Vector3(0.9, 1.8, 0.14)), Color.WHITE)
+	if size.y > 24.0 and v % 3 == 0:
+		var side: float = 1.0 if v % 2 == 0 else -1.0
+		var tall: float = minf(14.0, size.y * 0.4)
+		_add("ad", box, Build.street_mat("ad"), _box_t(base + _local(yaw, side * (size.x / 2.0 - tall / 4.0 - 1.0), -size.z / 2.0 - 0.25) + Vector3(0, 8.0, 0), yaw, Vector3(tall / 2.0, tall, 0.4)), Color.WHITE)
 
 
 ## Casa vieja de la zona roja: cornisa, balcones en cada planta y, en los bajos, escaparate oscuro.
@@ -253,7 +296,7 @@ func _squalor(base: Vector3, yaw: float, size: Vector3, v: int) -> void:
 ## no dibuja los que quedan fuera de la vista) y distancias de dibujo de los detalles.
 const CHUNK: float = 500.0
 const SMALL_RANGE: Dictionary = {"balcony": 700.0, "door": 450.0, "graffiti": 450.0, "prop": 450.0,
-	"pool_edge": 900.0, "pool_water": 900.0, "roof_unit": 900.0, "container": 1500.0, "neon": 2000.0}
+	"pool_edge": 900.0, "pool_water": 900.0, "roof_unit": 900.0, "container": 1500.0, "shop": 700.0, "awning": 350.0, "ad": 1200.0, "neon": 2000.0}
 
 
 func _flush() -> void:
@@ -282,7 +325,7 @@ func _flush() -> void:
 			mmi.name = "Buildings_%s_%d_%d" % [part, key.x, key.y]
 			mmi.multimesh = mm
 			mmi.material_override = entry["mat"] as Material
-			if part in ["neon", "pool_water", "door", "prop"]:
+			if part in ["neon", "pool_water", "door", "prop", "shop"]:
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if SMALL_RANGE.has(part):
 				mmi.visibility_range_end = float(SMALL_RANGE[part])

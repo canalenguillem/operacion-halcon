@@ -165,7 +165,7 @@ func _place(kind: String, p: Vector2, along: Vector2, face: Vector2, road: int) 
 			_add("prop", _box(), Transform3D(Basis.from_scale(Vector3(1.4, 0.06, 1.4)), at + Vector3(0, 0.03, 0)), Color(0.28, 0.22, 0.16))
 			_add("prop", _cyl(), Transform3D(Basis.from_scale(Vector3(0.28, 3.2, 0.28)), at + Vector3(0, 1.6, 0)), Color(0.36, 0.27, 0.18))
 			var green: Color = [Color(0.25, 0.45, 0.2), Color(0.3, 0.5, 0.22), Color(0.22, 0.4, 0.24)][road % 3]
-			_add("crown", _sphere(), Transform3D(Basis.from_scale(Vector3(3.4, 3.0, 3.4)), at + Vector3(0, 4.6, 0)), green)
+			_add("crown", Foliage.ball(Foliage.LEAF), Transform3D(Basis(Vector3.UP, at.x + at.z) * Basis.from_scale(Vector3(4.4, 4.0, 4.4)), at + Vector3(0, 4.9, 0)), green)
 		"banco":
 			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(1.8, 0.08, 0.45)), at + Vector3(0, 0.45, 0)), Color(0.5, 0.33, 0.2))
 			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(1.8, 0.45, 0.06)), at + basis * Vector3(0, 0.72, -0.22)), Color(0.5, 0.33, 0.2))
@@ -402,6 +402,8 @@ func _flush() -> void:
 		mmi.name = "Street_" + key.replace("|", "_")
 		mmi.multimesh = mm
 		mmi.material_override = Build.glow_mat() if part in ["lamp", "light", "fire"] else Build.facade_mat("plain")
+		if part == "crown":
+			mmi.material_override = Foliage.material()
 		mmi.visibility_range_end = VISIBLE_RANGE  # de lejos no se ven y ahorran dibujo
 		if part == "prop":  # lo pequeño (bancos, papeleras, basura…), solo de cerca
 			mmi.visibility_range_end = 450.0
@@ -419,19 +421,6 @@ static func _box() -> BoxMesh:
 	if _box_mesh == null:
 		_box_mesh = BoxMesh.new()
 	return _box_mesh
-
-
-static var _sphere_mesh: SphereMesh
-
-
-static func _sphere() -> SphereMesh:
-	if _sphere_mesh == null:
-		_sphere_mesh = SphereMesh.new()
-		_sphere_mesh.radius = 0.5
-		_sphere_mesh.height = 1.0
-		_sphere_mesh.radial_segments = 10
-		_sphere_mesh.rings = 6
-	return _sphere_mesh
 
 
 static func _cyl() -> CylinderMesh:

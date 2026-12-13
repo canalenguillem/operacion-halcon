@@ -102,7 +102,8 @@ Una calle del Centro con mucho más detalle como prueba; si convence y va fluida
 - [ ] **Humano (paso 1):** comparar Normal, Alta y Ultra de día y de noche, a pie, en coche y en el caza (¿colores, oscuridad de noche, fluidez? `exposure`, `ambient_scale`, `night_ambient_scale`)
 - [x] Paso 2: materiales CC0 con relieve en asfalto (con charcos), aceras, suelo de los barrios, hierba y fachadas (plantas y ventanas enteras en cada cara, cristales que reflejan, ventanas encendidas al azar de noche, azoteas de hormigón); valen para toda la isla y en las tres calidades
 - [ ] **Humano (paso 2):** pasear de día y de noche por el Centro, el Ensanche y una urbanización (¿charcos, `wetness` en `ground_layer.gdshader`? ¿ventanas encendidas, `lit_share` en `facade.gdshader`? ¿alguna fachada rara en casas bajas o edificios singulares?) y mirar si va fluido en coche y en el caza
-- [ ] Paso 3: bajos con escaparates, toldos, cornisas y letreros
+- [x] Paso 3: locales en los bajos de torres, bloques y hoteles que dan a una calle (escaparate con interior simulado, puerta, rótulo, cornisa, persianas echadas, cada uno a la altura de su acera), toldos, banderolas y carteles grandes; árboles con copa de hojas en las calles y en el campo (`Foliage`)
+- [ ] **Humano (paso 3):** pasear por el Centro, el Ensanche y Levante (¿algún local hundido, flotando o tapando una puerta o un paso? ¿demasiados toldos o carteles?, porcentajes en `_shops`), mirar los árboles de cerca y de lejos, y decir si va fluido en la sierra
 - [ ] Paso 4: coche y personaje nuevos
 
 ## Por decidir

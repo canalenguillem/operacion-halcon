@@ -201,6 +201,28 @@ static func facade_mat(kind: String) -> Material:
 	return sm
 
 
+## Locales de los bajos, carteles y toldos (cajas de 1×1×1 escaladas, ver sus shaders).
+static func street_mat(kind: String) -> ShaderMaterial:
+	var key := "street|%s" % kind
+	if _mats.has(key):
+		return _mats[key]
+	var m := ShaderMaterial.new()
+	match kind:
+		"shop":
+			m.shader = preload("res://shaders/shopfront.gdshader")
+			m.set_shader_parameter("signs", load("res://assets/textures/signs.png") as Texture2D)
+			m.set_shader_parameter("stone_color", texture("concrete_color"))
+			_night_mats.append(m)
+		"ad":
+			m.shader = preload("res://shaders/ad.gdshader")
+			m.set_shader_parameter("ads", texture("ads"))
+			_night_mats.append(m)
+		"awning":
+			m.shader = preload("res://shaders/awning.gdshader")
+	_mats[key] = m
+	return m
+
+
 ## Fachada de una pieza suelta (edificios singulares): como `facade_mat` pero de un solo color.
 static func facade_part_mat(kind: String, color: Color) -> Material:
 	if kind == "plain":
