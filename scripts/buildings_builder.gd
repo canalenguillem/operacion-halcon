@@ -58,6 +58,9 @@ func build() -> void:
 		_containers(i)
 	for lm: Dictionary in map.landmarks:
 		_landmark(lm)
+	for child: Node in parent.get_children():
+		if child.name.begins_with("Landmark_"):
+			_limit_details(child)
 	_flush()
 
 
@@ -519,6 +522,27 @@ static func front_yaw(m: CityMap, c: Vector2, yaw: float, d: float) -> float:
 			best_gap = gap
 			best = y
 	return best
+
+
+## Los detalles de un singular (columnas, rótulos, reloj, farolas…) solo se dibujan de cerca;
+## las piezas grandes, de lejos también (se ven por encima de la ciudad).
+const DETAIL_SIZE: float = 15.0
+const DETAIL_RANGE: float = 600.0
+
+
+static func _limit_details(node: Node) -> void:
+	for c: Node in node.get_children():
+		var g: GeometryInstance3D = c as GeometryInstance3D
+		if g != null:
+			var big: bool = false
+			var mi: MeshInstance3D = g as MeshInstance3D
+			if mi != null and mi.mesh != null:
+				var s: Vector3 = mi.mesh.get_aabb().size * mi.scale
+				big = maxf(s.x, maxf(s.y, s.z)) >= DETAIL_SIZE
+			if not big:
+				g.visibility_range_end = DETAIL_RANGE
+				g.visibility_range_end_margin = 50.0
+		_limit_details(c)
 
 
 ## Bloque con la base en `at` (local al edificio singular) y su material de fachada.

@@ -1,7 +1,8 @@
 class_name StreetFurniture
 extends RefCounted
-## Farolas y semáforos a partir de la red de calles de `CityMap`, todo con `MultiMesh`, y el
-## ambiente de la zona de droga (Las Cañas): coches quemados, bidones con fuego, colchones,
+## Farolas, semáforos y mobiliario urbano (árboles en las avenidas, bancos, papeleras,
+## contenedores y paradas de autobús) a partir de la red de calles de `CityMap`, todo con
+## `MultiMesh`, y el ambiente de la zona de droga (Las Cañas): coches quemados, bidones con fuego, colchones,
 ## neumáticos, basura y vallas en las aceras.
 ## (Farolas y semáforos solo son visuales por ahora; los coches quemados y los bidones chocan.)
 
@@ -28,6 +29,17 @@ const VISIBLE_RANGE: float = 900.0
 const SLUM_DISTRICTS: Array[String] = ["canas"]
 const SLUM_STEP: float = 7.0
 const SLUM_FILL: int = 55
+## Mobiliario urbano: barrios donde se pone, separación de los árboles de las avenidas, de los
+## bancos y papeleras, de los contenedores, y distancia entre paradas de autobús (por avenida).
+const FURNITURE_DISTRICTS: Array[String] = ["centro", "ensanche", "ribera", "sanroque", "levante", "puerto",
+	"farol", "sanlazaro", "villalba", "morena", "santamarta"]
+const TREES_IN: Array[String] = ["centro", "ensanche", "ribera", "sanroque", "levante"]
+const TREE_STEP: float = 12.0
+const BENCH_STEP: float = 45.0
+const BIN_STEP: float = 70.0
+const BUS_STOP_STEP: float = 320.0
+## Nada del mobiliario a menos de esto de un poste (farola o semáforo).
+const POLE_GAP: float = 2.5
 ## Uno de cada tantos bidones lleva una luz de verdad (de noche se ven las hogueras).
 const FIRE_LIGHT_EVERY: int = 3
 const FIRE: Color = Color(1.0, 0.45, 0.1)
@@ -42,8 +54,11 @@ var lamp_heads: PackedVector3Array = PackedVector3Array()
 var poles: PackedVector2Array = PackedVector2Array()
 ## Calles que salen de cada cruce.
 var _adj: Array[PackedInt32Array] = []
-## Cuántas cosas de cada clase hay en la zona de droga (para los tests).
+## Cuántas cosas de cada clase hay en la zona de droga y del mobiliario urbano (para los tests).
 var slum_counts: Dictionary = {}
+var furniture_counts: Dictionary = {}
+## Postes por celda de 4 m (celda → PackedVector2Array), para no poner nada encima.
+var _pole_cells: Dictionary = {}
 var _body: StaticBody3D
 var _fires: int = 0
 
@@ -74,6 +89,14 @@ func build() -> void:
 			if not near:
 				lit.append(map.nodes[n])
 				_traffic_lights(n, node_half[n])
+	for p: Vector2 in poles:
+		var cell := Vector2i(floori(p.x / 4.0), floori(p.y / 4.0))
+		if not _pole_cells.has(cell):
+			_pole_cells[cell] = PackedVector2Array()
+		(_pole_cells[cell] as PackedVector2Array).append(p)
+	for i: int in map.road_count():
+		if map.road_type[i] in ["calle", "avenida"] and not map.road_bridge[i]:
+			_furniture(i, node_half)
 	_body = StaticBody3D.new()
 	_body.name = "StreetProps"
 	parent.add_child(_body)
@@ -81,6 +104,99 @@ func build() -> void:
 		if map.road_type[i] in ["calle", "callejon", "avenida"] and not map.road_bridge[i]:
 			_slum_props(i, node_half)
 	_flush()
+
+
+# ---------------------------------------------------------------- mobiliario urbano
+
+## Árboles, bancos, papeleras, contenedores y paradas de autobús a lo largo de la calle `i`.
+func _furniture(i: int, node_half: PackedFloat32Array) -> void:
+	var a: Vector2 = map.road_start(i)
+	var b: Vector2 = map.road_end(i)
+	var district: String = map.district_at((a + b) / 2.0)
+	if not district in FURNITURE_DISTRICTS:
+		return
+	var length: float = a.distance_to(b)
+	var d: Vector2 = (b - a) / length
+	var n: Vector2 = d.orthogonal()
+	var half: float = map.width(i) / 2.0
+	var start: float = maxf(node_half[map.road_a[i]], map.junction_setback(map.road_a[i], i)) + 4.0
+	var end: float = length - maxf(node_half[map.road_b[i]], map.junction_setback(map.road_b[i], i)) - 4.0
+	if end <= start:
+		return
+	var avenue: bool = map.road_type[i] == "avenida"
+	var curb: float = half + 0.7  # junto al bordillo
+	var back: float = half + map.sidewalk - 0.5  # junto a las fachadas
+	if avenue and district in TREES_IN:
+		var t: float = start + 3.0
+		while t < end:
+			for s: float in [1.0, -1.0]:
+				_place("arbol", a + d * t + n * s * (curb + 0.3), d, -n * s, i)
+			t += TREE_STEP
+	var k: int = 0
+	var t2: float = start + fmod(float(i) * 11.0, BENCH_STEP * 0.5)
+	while t2 < end:
+		var s: float = 1.0 if k % 2 == 0 else -1.0
+		_place("banco", a + d * t2 + n * s * back, d, -n * s, i)
+		_place("papelera", a + d * (t2 + 2.2) + n * s * curb, d, -n * s, i)
+		t2 += BENCH_STEP
+		k += 1
+	if not avenue:
+		var t3: float = start + fmod(float(i) * 17.0, BIN_STEP * 0.5)
+		while t3 < end:
+			var s: float = 1.0 if int(t3) % 2 == 0 else -1.0
+			_place("contenedor", a + d * t3 + n * s * curb, d, -n * s, i)
+			t3 += BIN_STEP
+	elif length > 80.0 and (i % 3 == 0 or length > BUS_STOP_STEP):
+		var t4: float = start + 20.0
+		while t4 < end - 10.0:
+			_place("parada", a + d * t4 + n * (half + map.sidewalk - 1.0), d, -n, i)
+			t4 += BUS_STOP_STEP
+
+
+## Pone un objeto del mobiliario en `p` si el sitio está libre: `along` va a lo largo de la calle
+## y `face` hacia la calzada.
+func _place(kind: String, p: Vector2, along: Vector2, face: Vector2, road: int) -> void:
+	if not _free(p) or _near_pole(p) or map.road_clearance(p) < 0.3:
+		return
+	var at := Vector3(p.x, terrain.surface(p), p.y)
+	var basis := Basis(Vector3.UP, atan2(face.x, face.y))  # el +Z local mira a la calzada
+	match kind:
+		"arbol":
+			_add("prop", _box(), Transform3D(Basis.from_scale(Vector3(1.4, 0.06, 1.4)), at + Vector3(0, 0.03, 0)), Color(0.28, 0.22, 0.16))
+			_add("prop", _cyl(), Transform3D(Basis.from_scale(Vector3(0.28, 3.2, 0.28)), at + Vector3(0, 1.6, 0)), Color(0.36, 0.27, 0.18))
+			var green: Color = [Color(0.25, 0.45, 0.2), Color(0.3, 0.5, 0.22), Color(0.22, 0.4, 0.24)][road % 3]
+			_add("crown", _sphere(), Transform3D(Basis.from_scale(Vector3(3.4, 3.0, 3.4)), at + Vector3(0, 4.6, 0)), green)
+		"banco":
+			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(1.8, 0.08, 0.45)), at + Vector3(0, 0.45, 0)), Color(0.5, 0.33, 0.2))
+			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(1.8, 0.45, 0.06)), at + basis * Vector3(0, 0.72, -0.22)), Color(0.5, 0.33, 0.2))
+			for x: float in [-0.75, 0.75]:
+				_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(0.08, 0.45, 0.45)), at + basis * Vector3(x, 0.22, 0)), Color(0.2, 0.2, 0.22))
+		"papelera":
+			_add("prop", _cyl(), Transform3D(Basis.from_scale(Vector3(0.45, 0.85, 0.45)), at + Vector3(0, 0.43, 0)), Color(0.2, 0.42, 0.3))
+		"contenedor":
+			var col: Color = [Color(0.2, 0.45, 0.25), Color(0.25, 0.4, 0.65), Color(0.85, 0.7, 0.15), Color(0.45, 0.45, 0.47)][road % 4]
+			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(1.8, 1.3, 1.1)), at + Vector3(0, 0.65, 0)), col)
+			_add("prop", _box(), Transform3D(basis * Basis(Vector3.RIGHT, 0.12) * Basis.from_scale(Vector3(1.85, 0.08, 1.2)), at + Vector3(0, 1.35, 0)), col.darkened(0.3))
+		"parada":
+			var steel := Color(0.4, 0.42, 0.45)
+			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(4.0, 0.12, 1.6)), at + Vector3(0, 2.5, 0)), Color(0.2, 0.4, 0.6))
+			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(4.0, 2.2, 0.05)), at + basis * Vector3(0, 1.3, -0.75)), Color(0.55, 0.65, 0.7))
+			for x: float in [-1.9, 1.9]:
+				_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(0.08, 2.5, 0.08)), at + basis * Vector3(x, 1.25, -0.75)), steel)
+			_add("prop", _box(), Transform3D(basis * Basis.from_scale(Vector3(2.4, 0.08, 0.4)), at + basis * Vector3(0, 0.5, -0.5)), steel)
+			_add("prop", _cyl(), Transform3D(Basis.from_scale(Vector3(0.08, 2.8, 0.08)), at + basis * Vector3(2.4, 1.4, 0.6)), steel)
+			_add("light", _box(), Transform3D(basis * Basis.from_scale(Vector3(0.6, 0.6, 0.05)), at + basis * Vector3(2.4, 2.9, 0.6)), Color(0.95, 0.75, 0.1))
+	furniture_counts[kind] = int(furniture_counts.get(kind, 0)) + 1
+
+
+func _near_pole(p: Vector2) -> bool:
+	var c := Vector2i(floori(p.x / 4.0), floori(p.y / 4.0))
+	for dx: int in [-1, 0, 1]:
+		for dz: int in [-1, 0, 1]:
+			for q: Vector2 in (_pole_cells.get(c + Vector2i(dx, dz), PackedVector2Array()) as PackedVector2Array):
+				if q.distance_to(p) < POLE_GAP:
+					return true
+	return false
 
 
 # ---------------------------------------------------------------- zona de droga
@@ -287,6 +403,8 @@ func _flush() -> void:
 		mmi.multimesh = mm
 		mmi.material_override = Build.glow_mat() if part in ["lamp", "light", "fire"] else Build.facade_mat("plain")
 		mmi.visibility_range_end = VISIBLE_RANGE  # de lejos no se ven y ahorran dibujo
+		if part == "prop":  # lo pequeño (bancos, papeleras, basura…), solo de cerca
+			mmi.visibility_range_end = 450.0
 		mmi.visibility_range_end_margin = 50.0
 		if part in ["lamp", "light", "fire"]:
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -301,6 +419,19 @@ static func _box() -> BoxMesh:
 	if _box_mesh == null:
 		_box_mesh = BoxMesh.new()
 	return _box_mesh
+
+
+static var _sphere_mesh: SphereMesh
+
+
+static func _sphere() -> SphereMesh:
+	if _sphere_mesh == null:
+		_sphere_mesh = SphereMesh.new()
+		_sphere_mesh.radius = 0.5
+		_sphere_mesh.height = 1.0
+		_sphere_mesh.radial_segments = 10
+		_sphere_mesh.rings = 6
+	return _sphere_mesh
 
 
 static func _cyl() -> CylinderMesh:
