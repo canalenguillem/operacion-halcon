@@ -11,6 +11,10 @@ const LIGHTS_IN: Array[String] = ["ensanche", "ribera", "sanroque", "levante", "
 const LIGHTS_SPACING: float = 150.0
 ## Holgura mínima entre un poste y cualquier calzada.
 const CLEARANCE: float = 0.6
+## Holgura mínima entre un poste y el borde de la plataforma de la vía del tren (que está a 6 m del
+## eje): 4 m más dejan el poste a unos 7 m del carril de fuera y, aunque el brazo de la farola apunte
+## a la vía, la lámpara queda a más de 4 m del costado del tren. Vale también bajo los viaductos.
+const RAIL_CLEARANCE: float = 4.0
 ## Lado de los trozos en que se reparten las mallas. La distancia de visibilidad se mide desde el
 ## centro de cada malla: con una sola malla para toda la isla, las farolas solo aparecían al
 ## acercarse al centro de la ciudad.
@@ -114,9 +118,9 @@ func _traffic_lights(node: int, half: float) -> void:
 			_add("light", _box(), Transform3D(basis * Basis.from_scale(Vector3(0.28, 0.28, 0.05)), at + face + Vector3(0, 5.0 - k * 0.38, 0)), colr)
 
 
-## ¿Se puede plantar un poste aquí? En tierra y sin tocar ninguna calzada.
+## ¿Se puede plantar un poste aquí? En tierra, sin tocar ninguna calzada y lejos de la vía del tren.
 func _free(p: Vector2) -> bool:
-	return map.on_land(p) and map.road_clearance(p) > CLEARANCE
+	return map.on_land(p) and map.road_clearance(p) > CLEARANCE and map.rail_clearance(p) > RAIL_CLEARANCE
 
 
 ## Solo los cruces importantes llevan semáforos: donde se cruzan dos avenidas, o una avenida
