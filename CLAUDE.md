@@ -53,8 +53,9 @@ scripts/           # main (raíz) y sistemas: camera_rig, driving, combat, effec
                    # world, city_map (datos de la isla), terrain (relieve), city_builder, buildings_builder, street_furniture, hud, menu, settings, sfx, camera_logic, build, humanoid, layers, mission_state, vehicle
                    # y por actor: <actor>.gd, <actor>_logic.gd, <actor>_data.gd (player, car, jet, soldier, missile)
 data/              # player.tres, car.tres, jet.tres, soldier.tres, missile.tres, day_night.tres, graphics_*.tres (niveles de calidad); map/streets.json (red de calles, a mano), map/city.json (generado)
-shaders/           # facade.gdshader (fachadas con ventanas que se encienden de noche)
+shaders/           # facade (fachadas con ventanas que se encienden de noche), ground_layer (calles), terrain (relieve), ground_common (detalle de suelos)
 assets/audio/      # sfx/*.ogg, music/mission.ogg
+assets/textures/   # materiales CC0 empaquetados por tools/textures/pack.py (los suelos solo guardan variación; el color lo pone el juego)
 tests/             # test_*.gd (GUT)
 docs/
 tools/             # check.sh, load_all.gd, export.sh; map/brisa.py (genera el mapa; usa el grafo de map/layout.py)

@@ -12,6 +12,7 @@ sun_scale = 1.8
 ambient_scale = 0.75
 night_ambient_scale = 2.5
 sky_scale = 0.9
+ambient_sky = 0.35
 glow_threshold = 5.0
 fog_density = 0.00009
 aerial_perspective = 0.5

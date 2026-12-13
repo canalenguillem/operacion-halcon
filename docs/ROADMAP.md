@@ -100,7 +100,8 @@ Isla original de ~29 km²: ciudad partida por una ría (casco viejo en una colin
 Una calle del Centro con mucho más detalle como prueba; si convence y va fluida, se extiende por barrios. Se aceptan assets externos (preferible CC0).
 - [x] Paso 1: niveles de calidad Normal, Alta y Ultra en Opciones (`GraphicsData`, `data/graphics_*.tres`): tono AgX, sombra de contacto, rebote de luz, reflejos y suavizado de bordes; Ultra añade iluminación global
 - [ ] **Humano (paso 1):** comparar Normal, Alta y Ultra de día y de noche, a pie, en coche y en el caza (¿colores, oscuridad de noche, fluidez? `exposure`, `ambient_scale`, `night_ambient_scale`)
-- [ ] Paso 2: materiales con relieve en asfalto, aceras y fachadas
+- [x] Paso 2: materiales CC0 con relieve en asfalto (con charcos), aceras, suelo de los barrios, hierba y fachadas (plantas y ventanas enteras en cada cara, cristales que reflejan, ventanas encendidas al azar de noche, azoteas de hormigón); valen para toda la isla y en las tres calidades
+- [ ] **Humano (paso 2):** pasear de día y de noche por el Centro, el Ensanche y una urbanización (¿charcos, `wetness` en `ground_layer.gdshader`? ¿ventanas encendidas, `lit_share` en `facade.gdshader`? ¿alguna fachada rara en casas bajas o edificios singulares?) y mirar si va fluido en coche y en el caza
 - [ ] Paso 3: bajos con escaparates, toldos, cornisas y letreros
 - [ ] Paso 4: coche y personaje nuevos
 

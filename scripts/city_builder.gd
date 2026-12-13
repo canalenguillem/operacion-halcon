@@ -78,8 +78,7 @@ func build(ground_material: Material) -> void:
 	_build_roads()
 	_build_roundabouts()
 	_build_airport()
-	var mat := ShaderMaterial.new()
-	mat.shader = GROUND_LAYER  # pegadas al suelo sin que el relieve asome entre sus puntos
+	var mat: ShaderMaterial = Build.ground_mat(GROUND_LAYER)  # pegadas al suelo sin que el relieve asome entre sus puntos
 	var mi := MeshInstance3D.new()
 	mi.name = "CityFlat"
 	mi.mesh = _flat.commit()

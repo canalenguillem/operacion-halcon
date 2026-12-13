@@ -28,6 +28,8 @@ const FACADE: Dictionary = {
 	"casa": "windows", "bloque": "windows", "bloque_pobre": "windows", "hotel": "windows", "mansion": "windows",
 	"torre": "glass", "chabola": "plain", "nave": "plain", "almacen": "plain", "casa_campo": "windows", "adosado": "windows", "farol": "windows",
 }
+## Tipos que en la mitad de los edificios llevan la fachada de pilares.
+const PILLARS: Array[String] = ["torre", "bloque", "hotel"]
 const NEON: Array[Color] = [Color(1.0, 0.2, 0.6), Color(0.2, 0.9, 1.0), Color(1.0, 0.75, 0.2), Color(0.6, 0.3, 1.0)]
 ## Rótulos de los bares y clubs de la zona roja (Barrio del Farol): uno de cada tres edificios.
 const CLUB_NAMES: Array[String] = ["CLUB VENUS", "BAR LUNA", "LA PERLA", "CABARET", "SALÓN ROJO", "TERCIOPELO",
@@ -125,7 +127,10 @@ func _building(i: int) -> void:
 	var pal: Array = PALETTES.get(kind, PALETTES["bloque"]) as Array
 	var col: Color = pal[v % pal.size()] as Color
 	var box: Mesh = _unit_box()
-	_add("body_" + str(FACADE.get(kind, "windows")), box, Build.facade_mat(str(FACADE.get(kind, "windows"))), _box_t(base, yaw, size), col)
+	var facade: String = str(FACADE.get(kind, "windows"))
+	if PILLARS.has(kind) and v % 2 == 1:
+		facade = "pillars"
+	_add("body_" + facade, box, Build.facade_mat(facade), _box_t(base, yaw, size), col)
 	_collide(base, yaw, size)
 	var top: Vector3 = base + Vector3(0, size.y, 0)
 	var plain: Material = Build.facade_mat("plain")

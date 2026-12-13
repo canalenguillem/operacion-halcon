@@ -54,6 +54,7 @@ func apply() -> void:
 	w.sky_mat.ground_horizon_color = horizon
 	w.sky_mat.ground_bottom_color = Color(0.35, 0.4, 0.35) * maxf(day, 0.12)
 	w.env.fog_light_color = horizon
+	w.env.ambient_light_color = horizon.lerp(Color.WHITE * horizon.get_luminance(), 0.6)
 	w.env.ambient_light_energy = lerpf(2.4 * g.night_ambient_scale, g.ambient_scale, day)
 	w.env.glow_intensity = lerpf(0.8, 1.0, night)
 	w.env.adjustment_contrast = lerpf(1.0, g.contrast, day)  # de noche, el contraste lo dejaría todo negro

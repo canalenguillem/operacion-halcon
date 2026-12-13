@@ -148,6 +148,7 @@ func apply_graphics() -> void:
 	env.adjustment_contrast = g.contrast
 	env.adjustment_saturation = g.saturation
 	env.glow_hdr_threshold = g.glow_threshold
+	env.ambient_light_sky_contribution = g.ambient_sky
 	env.fog_density = g.fog_density
 	env.fog_aerial_perspective = g.aerial_perspective
 	env.ssao_enabled = g.ssao

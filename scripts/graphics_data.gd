@@ -11,6 +11,8 @@ extends Resource
 @export var sun_scale: float = 1.0
 @export var ambient_scale: float = 1.0
 @export var night_ambient_scale: float = 1.0
+## Parte de la luz ambiente que toma el color del cielo; el resto es casi gris (1 = todo del cielo).
+@export_range(0.0, 1.0) var ambient_sky: float = 1.0
 ## Oscurece el azul del cielo (1 = igual).
 @export var sky_scale: float = 1.0
 ## Brillo a partir del cual algo deslumbra.

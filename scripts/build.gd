@@ -1,6 +1,6 @@
 class_name Build
 extends RefCounted
-## Helpers to build the whole game out of primitive meshes (no external assets).
+## Helpers to build the whole game out of primitive meshes, with the materials in `assets/textures`.
 
 static var _mats := {}
 
@@ -151,11 +151,32 @@ static func _make_window_tex() -> ImageTexture:
 	return ImageTexture.create_from_image(img)
 
 
-static var _glass_tex: ImageTexture
+const FACADE_SHADER: Shader = preload("res://shaders/facade.gdshader")
+## Ajustes de cada fachada: ventanas y plantas que trae la textura, metros de cada una, cuánto manda
+## el color del edificio y claridad media del muro en la textura.
+const FACADES: Dictionary = {
+	"windows": {"cells": Vector2(8, 12), "cell_size": Vector2(4.0, 3.0), "repaint": 0.92, "wall_level": 0.045},
+	"pillars": {"cells": Vector2(12, 12), "cell_size": Vector2(3.0, 3.0), "repaint": 0.6, "wall_level": 0.09},
+	"glass": {"cells": Vector2(8, 8), "cell_size": Vector2(3.5, 3.5), "repaint": 0.6, "wall_level": 0.11},
+}
 
 
-## Material de fachada para `MultiMesh`: blanco con la textura de `kind` ("windows", "glass" o "plain"),
-## teñido por el color de cada instancia. Triplanar en coordenadas del mundo (una ventana cada 3 m).
+static func texture(file: String) -> Texture2D:
+	return load("res://assets/textures/%s.jpg" % file) as Texture2D
+
+
+## Material de suelo (`ground_layer` o `terrain`) con las texturas de asfalto, losas y hierba.
+static func ground_mat(shader: Shader) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader
+	for kind: String in ["asphalt", "paving", "grass"]:
+		m.set_shader_parameter(kind + "_color", texture(kind + "_color"))
+		m.set_shader_parameter(kind + "_detail", texture(kind + "_detail"))
+	return m
+
+
+## Material de fachada para `MultiMesh` (cajas de 1×1×1 escaladas): `kind` es una clave de `FACADES`
+## o "plain" (liso), teñido por el color de cada instancia.
 static func facade_mat(kind: String) -> Material:
 	var key := "facade|%s" % kind
 	if _mats.has(key):
@@ -167,17 +188,14 @@ static func facade_mat(kind: String) -> Material:
 		m.roughness = 0.85
 		_mats[key] = m
 		return m
-	if _window_tex == null:
-		_window_tex = _make_window_tex()
-	if _glass_tex == null:
-		_glass_tex = _make_glass_tex()
-	var tex: ImageTexture = _glass_tex if kind == "glass" else _window_tex
 	var sm := ShaderMaterial.new()
-	sm.shader = preload("res://shaders/facade.gdshader")
-	sm.set_shader_parameter("albedo_tex", tex)
-	sm.set_shader_parameter("lit_tex", _lit(tex))
-	sm.set_shader_parameter("roughness_value", 0.25 if kind == "glass" else 0.85)
-	sm.set_shader_parameter("metallic_value", 0.35 if kind == "glass" else 0.0)
+	sm.shader = FACADE_SHADER
+	sm.set_shader_parameter("color_tex", texture("facade_%s_color" % kind))
+	sm.set_shader_parameter("detail_tex", texture("facade_%s_detail" % kind))
+	sm.set_shader_parameter("roof_color", texture("concrete_color"))
+	var cfg: Dictionary = FACADES[kind]
+	for param: String in cfg:
+		sm.set_shader_parameter(param, cfg[param])
 	_night_mats.append(sm)
 	_mats[key] = sm
 	return sm
@@ -189,6 +207,7 @@ static func facade_part_mat(kind: String, color: Color) -> Material:
 		return mat(color)
 	var sm: ShaderMaterial = (facade_mat(kind) as ShaderMaterial).duplicate() as ShaderMaterial
 	sm.set_shader_parameter("tint", color)
+	sm.set_shader_parameter("unit_box", false)
 	_night_mats.append(sm)
 	return sm
 
@@ -202,27 +221,6 @@ static func set_night(amount: float) -> void:
 		m.set_shader_parameter("night", amount)
 
 
-static var _lit_cache: Dictionary = {}
-
-
-## Solo las ventanas iluminadas (amarillentas) de una textura de fachada; lo demás, negro.
-static func _lit(tex: ImageTexture) -> ImageTexture:
-	if _lit_cache.has(tex):
-		return _lit_cache[tex]
-	var img: Image = tex.get_image()
-	img.decompress()
-	var out := Image.create(img.get_width(), img.get_height(), true, Image.FORMAT_RGB8)
-	for y: int in img.get_height():
-		for x: int in img.get_width():
-			var c: Color = img.get_pixel(x, y)
-			if c.r > 0.9 and c.b < 0.75:
-				out.set_pixel(x, y, c)
-	out.generate_mipmaps()
-	var lit := ImageTexture.create_from_image(out)
-	_lit_cache[tex] = lit
-	return lit
-
-
 ## Material sin luz (siempre brillante) teñido por instancia: neones y pilotos de semáforo.
 static func glow_mat() -> StandardMaterial3D:
 	if _mats.has("glow|inst"):
@@ -233,21 +231,3 @@ static func glow_mat() -> StandardMaterial3D:
 	m.vertex_color_is_srgb = true
 	_mats["glow|inst"] = m
 	return m
-
-
-## Muro cortina: cristal por plantas (4 plantas de 3 m por baldosa) con montantes cada 1,5 m.
-static func _make_glass_tex() -> ImageTexture:
-	var img := Image.create(64, 64, true, Image.FORMAT_RGB8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9
-	for floor_i: int in 4:
-		var v: float = rng.randf_range(0.42, 0.6)
-		img.fill_rect(Rect2i(0, floor_i * 16, 64, 16), Color(v * 0.85, v * 0.95, v * 1.1))
-		img.fill_rect(Rect2i(0, floor_i * 16 + 13, 64, 3), Color(0.75, 0.76, 0.78))
-		for cx: int in 8:
-			if rng.randf() < 0.1:
-				img.fill_rect(Rect2i(cx * 8 + 1, floor_i * 16, 7, 13), Color(1.0, 0.92, 0.7))
-	for cx: int in 8:
-		img.fill_rect(Rect2i(cx * 8, 0, 1, 64), Color(0.7, 0.72, 0.75))
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)

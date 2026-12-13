@@ -5,6 +5,7 @@ extends RefCounted
 ## terraplén con su talud). Orillas en pendiente hacia el mar y el río, malla en trozos con colores
 ## por vértice y colisión `HeightMapShape3D`. Los islotes no van aquí (ver `CityBuilder`).
 
+const SHADER: Shader = preload("res://shaders/terrain.gdshader")
 const CELL: float = 10.0
 ## Margen de mar alrededor de la isla que cubre la rejilla.
 const MARGIN: float = 150.0
@@ -363,7 +364,7 @@ static func _inside(iv: Array[Vector2], x: float) -> bool:
 func make_node() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Terrain"
-	var mat: StandardMaterial3D = _material()
+	var mat: ShaderMaterial = Build.ground_mat(SHADER)
 	var colors: PackedColorArray = _colors()
 	for r0: int in range(0, rows - 1, CHUNK):
 		for c0: int in range(0, cols - 1, CHUNK):
@@ -398,7 +399,8 @@ func make_node() -> Node3D:
 
 ## Color de cada vértice: hierba o matorral según el ruido, el tono de cada zona del campo
 ## (pinar, olivar, viña, cañaveral: `Countryside.biome`), tierra en las laderas, roca arriba,
-## arena en la orilla, la playa y el fondo del embalse, y verde de marisma.
+## arena en la orilla, la playa y el fondo del embalse, y verde de marisma. El alfa dice si es suelo
+## de barrio (1) o campo (0).
 func _colors() -> PackedColorArray:
 	var colors := PackedColorArray()
 	colors.resize(cols * rows)
@@ -440,6 +442,7 @@ func _colors() -> PackedColorArray:
 			var p := Vector2(x, z)
 			var ny: float = _normal(col, row).y
 			var n: float = noise.get_noise_2d(x, z) * 0.5 + 0.5
+			var town: float = 0.0  # 1 en el suelo de los barrios (losas)
 			var c: Color = Color(0.25, 0.38, 0.18).lerp(Color(0.47, 0.5, 0.28), n)
 			if land[k] == 0 or h < -0.3:
 				c = Color(0.62, 0.57, 0.42)  # arena y fondo de la orilla
@@ -463,6 +466,7 @@ func _colors() -> PackedColorArray:
 						break
 					if ground_boxes[g].has_point(p) and Geometry2D.is_point_in_polygon(p, ground_polys[g]):
 						c = ground_cols[g].lerp(c, 0.15)
+						town = 1.0
 						zoned = true
 						break
 				if not zoned:  # el campo: el tono de su zona
@@ -475,6 +479,7 @@ func _colors() -> PackedColorArray:
 					c = c.lerp(Color(0.5, 0.47, 0.42), smoothstep(160.0, 300.0, h))  # roca en la sierra
 				if ny < 0.9:
 					c = c.lerp(Color(0.45, 0.4, 0.33), smoothstep(0.9, 0.75, ny))  # ladera empinada: tierra
+			c.a = town
 			colors[k] = c
 	return colors
 
@@ -534,31 +539,6 @@ func _chunk(c0: int, r0: int, c1: int, r1: int, colors: PackedColorArray) -> Arr
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return mesh
-
-
-func _material() -> StandardMaterial3D:
-	var detail := NoiseTexture2D.new()
-	detail.width = 256
-	detail.height = 256
-	detail.seamless = true
-	var dn := FastNoiseLite.new()
-	dn.frequency = 0.05
-	detail.noise = dn
-	var grad := Gradient.new()
-	grad.set_color(0, Color(0.78, 0.78, 0.78))
-	grad.set_color(1, Color(1, 1, 1))
-	detail.color_ramp = grad
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.vertex_color_is_srgb = true
-	m.albedo_texture = detail
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3.ONE / 24.0
-	m.roughness = 1.0
-	m.metallic_specular = 0.2
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	return m
 
 
 static func _bbox(poly: PackedVector2Array) -> Rect2:
