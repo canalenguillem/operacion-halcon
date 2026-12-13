@@ -6,9 +6,9 @@ extends RefCounted
 
 ## Altura del agua y del fondo (el mar y el río).
 const WATER_Y: float = -1.0
+const GROUND_LAYER: Shader = preload("res://shaders/ground_layer.gdshader")
 const FLOOR_Y: float = -2.2
 ## Alturas de cada capa plana (de abajo arriba) para que no se peleen en pantalla.
-const Y_DISTRICT: float = 0.02
 const Y_SIDEWALK: float = 0.05
 const Y_ROAD: float = 0.08
 const Y_MARK: float = 0.10
@@ -47,13 +47,12 @@ var map: CityMap
 var parent: Node3D
 var terrain: Terrain
 var _flat: SurfaceTool
-## Las capas que se dibujan van a la altura de la calzada `_road` (no del terreno): calles y cruces.
+## Las capas que se dibujan son de la calle `_road`: en sus tableros y túneles van a la altura de
+## su calzada; en el resto, apoyadas en el relieve.
 var _on_road: bool = false
-## Si no es NAN, las capas van a esta altura fija (isletas de las rotondas).
-var _fixed_y: float = NAN
-## Tramos sobre el agua del puente que se está dibujando: ahí las capas no siguen el relieve.
-var _level_spans: Array[PackedVector2Array] = []
-var _level: bool = false
+## Tramos de cada calle que van sobre un tablero (puentes y pasos elevados): ahí las capas van a la
+## altura de su calzada. Calle → [[desde, hasta, margen], ...].
+var _decks: Dictionary = {}
 ## Calle que se está dibujando (para la altura del tablero de los puentes).
 var _road: int = -1
 var _river: PackedVector2Array
@@ -74,16 +73,12 @@ func build(ground_material: Material) -> void:
 	_build_water()
 	_flat = SurfaceTool.new()
 	_flat.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_build_district_ground()
+	_collect_decks()
 	_build_roads()
 	_build_roundabouts()
 	_build_airport()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.95
-	mat.metallic_specular = 0.12  # sin brillo: si no, el cielo se refleja y todo parece lavado
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()
+	mat.shader = GROUND_LAYER  # pegadas al suelo sin que el relieve asome entre sus puntos
 	var mi := MeshInstance3D.new()
 	mi.name = "CityFlat"
 	mi.mesh = _flat.commit()
@@ -228,43 +223,198 @@ func _poly_on_land(poly: PackedVector2Array, y: float, color: Color) -> void:
 			_poly(b, y, color)
 
 
-## Altura de una capa plana en `p`: el relieve más su desplazamiento (en los puentes, la calzada).
+## Altura de una capa plana en `p`: apoyada en el relieve más su desplazamiento. Las calles van
+## pegadas al suelo (el terreno ya está explanado a su altura, ver `Terrain.build`), así que
+## lo que se ve es lo que se pisa: la colisión es la del relieve. Solo los tableros (puentes y pasos
+## elevados) y los túneles van a la altura de su calzada.
 func _y(p: Vector2, offset: float) -> float:
-	if not is_nan(_fixed_y):
-		return _fixed_y + offset
-	if _on_road:
+	if _on_road and (map.road_tunnel[_road] != 0 or _on_deck(p)):
 		return map.road_y(_road, p) + offset
-	if _level:
-		for span: PackedVector2Array in _level_spans:
-			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, span[0], span[1])) < 16.0:
-				return map.road_y(_road, p) + offset
 	return terrain.surface(p) + offset
 
 
-## Banda de `a` a `b` de media anchura `half`, troceada para seguir el relieve.
+## ¿Cae `p` sobre el tablero de un puente o paso elevado de la calle que se está dibujando? El margen
+## se cuenta a lo largo de la calle; de lado vale todo el ancho con la acera (si no, el borde de una
+## autovía ancha caía al suelo rebajado de debajo y hacía una cortina sin colisión: una pared falsa).
+func _on_deck(p: Vector2) -> bool:
+	var side: float = map.width(_road) / 2.0 + map.sidewalk + 1.0
+	for w: Array in (_decks.get(_road, []) as Array):
+		var a: Vector2 = w[0]
+		var b: Vector2 = w[1]
+		var len: float = a.distance_to(b)
+		if len < 0.01:
+			continue
+		var dir: Vector2 = (b - a) / len
+		var t: float = (p - a).dot(dir)
+		var along: float = maxf(0.0, maxf(-t, t - len))
+		if along < float(w[2]) and absf((p - a).cross(dir)) < side:
+			return true
+	return false
+
+
+## Los tramos sobre tablero: los puentes (con 16 m de más por cada lado, donde el terreno aún no ha
+## subido a la altura de la calzada) y las ventanas de los pasos elevados (`_overpass_half_span`).
+func _collect_decks() -> void:
+	_decks.clear()
+	for i: int in map.road_count():
+		if map.road_bridge[i]:
+			for span: PackedVector2Array in bridge_spans(map, map.road_start(i), map.road_end(i), BRIDGE_PAD):
+				_add_deck(i, span[0], span[1], 16.0)
+	for o: Dictionary in map.overpasses:
+		for piece: Array in _road_window(int(o["upper"]), o["at"] as Vector2, _overpass_half_span(o)):
+			# y la rampa de entrada (`DECK_RAMP`) y un trozo más (`DRAPE`): ahí el suelo aún baja
+			_add_deck(int(piece[0]), piece[1] as Vector2, piece[2] as Vector2, DECK_RAMP + DRAPE)
+
+
+func _add_deck(i: int, a: Vector2, b: Vector2, margin: float) -> void:
+	if not _decks.has(i):
+		_decks[i] = []
+	(_decks[i] as Array).append([a, b, margin])
+
+
+## Lado máximo de los trozos en que se parten las capas para seguir el relieve (sus triángulos
+## miden 10 m: con trozos de 4 m la capa no se despega ni se mete bajo el suelo).
+const DRAPE: float = 4.0
+
+
+## Si es una calle, `_band` no dibuja los trozos que entran en la calzada de otra calle de sus
+## cruces (aceras y marcas: si no, asoman en medio del cruce o cruzan la otra calzada).
+var _clip: int = -1
+
+
+## Calles que pueden pisar a `_clip` en sus cruces: las de sus dos cruces y las de los cruces
+## vecinos (en los cruces complejos hay varios nudos a pocos metros).
+var _clip_near: PackedInt32Array = PackedInt32Array()
+
+
+## Media anchura de la calzada más ancha de cada cruce: el radio de su disco de asfalto.
+var _node_half: PackedFloat32Array = PackedFloat32Array()
+
+
+func _set_clip(i: int) -> void:
+	_clip = i
+	_clip_near.clear()
+	if i < 0:
+		return
+	for node: int in [map.road_a[i], map.road_b[i]]:
+		for k: int in _roads_near_node(node):
+			if k != i and not _clip_near.has(k):
+				_clip_near.append(k)
+
+
+## Calles de un cruce y de los cruces que están a un tramo.
+func _roads_near_node(node: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for j: int in map.edges_at(node):
+		for other: int in [map.road_a[j], map.road_b[j]]:
+			for k: int in map.edges_at(other):
+				if not out.has(k):
+					out.append(k)
+	return out
+
+
+## ¿Entra `p` en la calzada de otra calle de los cruces de `_clip` o en el disco de asfalto de uno
+## de sus dos cruces? (Solo cerca de sus cruces.)
+func _in_other_road(p: Vector2) -> bool:
+	if p.distance_to(map.road_start(_clip)) > 60.0 and p.distance_to(map.road_end(_clip)) > 60.0:
+		return false
+	for node: int in [map.road_a[_clip], map.road_b[_clip]]:
+		if p.distance_to(map.nodes[node]) < _node_half[node]:
+			return true
+	return _in_asphalt(p, _clip_near)
+
+
+## ¿Cae `p` en la calzada de alguna de las calles `roads`?
+func _in_asphalt(p: Vector2, roads: PackedInt32Array) -> bool:
+	for j: int in roads:
+		var q: Vector2 = Geometry2D.get_closest_point_to_segment(p, map.road_start(j), map.road_end(j))
+		if p.distance_to(q) < map.width(j) / 2.0 - 0.2:
+			return true
+	return false
+
+
+## Capa de cada desplazamiento (en el alfa del color): el shader adelanta más las de arriba, así
+## el asfalto tapa la acera que pasa por debajo y las marcas tapan el asfalto.
+static func _layer(color: Color, y: float) -> Color:
+	return Color(color.r, color.g, color.b, clampf(y * 4.0, 0.0, 1.0))
+
+
+## Triángulo de una capa plana, con la normal de su cara (hacia arriba).
+func _tri(p0: Vector3, p1: Vector3, p2: Vector3, color: Color) -> void:
+	var nrm: Vector3 = (p1 - p0).cross(p2 - p0)
+	nrm = Vector3.UP if nrm.length_squared() < 1e-8 else nrm.normalized()
+	if nrm.y < 0.0:
+		nrm = -nrm
+	for v: Vector3 in [p0, p1, p2]:
+		_flat.set_color(color)
+		_flat.set_normal(nrm)
+		_flat.add_vertex(v)
+
+
+## Franja de `a` a `b` entre los desplazamientos laterales `off0` y `off1` (a la derecha de a→b),
+## troceada en los dos sentidos para ir apoyada en el relieve.
+func _band(a: Vector2, b: Vector2, off0: float, off1: float, y: float, color: Color) -> void:
+	var length: float = a.distance_to(b)
+	if length < 0.01:
+		return
+	var n: Vector2 = (b - a).normalized().orthogonal()
+	var along: int = maxi(1, ceili(length / DRAPE))
+	var across: int = maxi(1, ceili((off1 - off0) / DRAPE))
+	color = _layer(color, y)
+	var prev: Array[Vector3] = []
+	var prev_in: bool = false
+	for s: int in along + 1:
+		var c: Vector2 = a.lerp(b, float(s) / along)
+		var row: Array[Vector3] = []
+		for t: int in across + 1:
+			var q: Vector2 = c + n * lerpf(off0, off1, float(t) / across)
+			row.append(Vector3(q.x, _y(q, y), q.y))
+		var inside: bool = _clip >= 0 and _in_other_road(c + n * (off0 + off1) / 2.0)
+		if s > 0 and not (inside or prev_in):
+			for t: int in across:
+				_tri(prev[t], prev[t + 1], row[t + 1], color)
+				_tri(prev[t], row[t + 1], row[t], color)
+		prev = row
+		prev_in = inside
+
+
+## Banda de `a` a `b` de media anchura `half`, apoyada en el relieve.
 func _quad(a: Vector2, b: Vector2, half: float, y: float, color: Color) -> void:
-	var n: Vector2 = (b - a).normalized().orthogonal() * half
-	var pieces: int = maxi(1, ceili(a.distance_to(b) / 8.0))
-	for s: int in pieces:
-		var p0: Vector2 = a.lerp(b, float(s) / pieces)
-		var p1: Vector2 = a.lerp(b, float(s + 1) / pieces)
-		var pts: Array[Vector2] = [p0 + n, p1 + n, p1 - n, p0 - n]
-		for k: int in [0, 1, 2, 0, 2, 3]:
-			_flat.set_color(color)
-			_flat.set_normal(Vector3.UP)
-			_flat.add_vertex(Vector3(pts[k].x, _y(pts[k], y), pts[k].y))
+	_band(a, b, -half, half, y, color)
 
 
-func _disc(c: Vector2, r: float, y: float, color: Color) -> void:
-	_poly(circle(c, r, 14), y, color)
-
-
-func _build_district_ground() -> void:
-	var y: float = Y_DISTRICT
-	# el suelo de los barrios lo pinta el terreno (Terrain._colors), que sigue las cuestas
-	for id: String in map.zones:
-		if ZONE_GROUND.has(id) and id != "golf":  # el golf y la playa los pinta el relieve
-			_poly_on_land(map.zones[id] as PackedVector2Array, y, ZONE_GROUND[id] as Color)
+## Disco (o anillo, si `r0` > 0) apoyado en el relieve: anillos cada `DRAPE` metros como mucho.
+## Si se dan `skip_roads`, no se dibujan los trozos que caen en la calzada de esas calles.
+func _disc(c: Vector2, r: float, y: float, color: Color, r0: float = 0.0, skip_roads: PackedInt32Array = PackedInt32Array()) -> void:
+	var seg: int = 24
+	var rings: int = maxi(1, ceili((r - r0) / DRAPE))
+	color = _layer(color, y)
+	var center := Vector3(c.x, _y(c, y), c.y)
+	var prev: Array[Vector3] = []
+	for k: int in seg:
+		if r0 <= 0.0:
+			prev.append(center)
+		else:
+			var q0: Vector2 = c + Vector2.from_angle(TAU * k / seg) * r0
+			prev.append(Vector3(q0.x, _y(q0, y), q0.y))
+	for ring: int in range(1, rings + 1):
+		var rr: float = lerpf(r0, r, float(ring) / rings)
+		var row: Array[Vector3] = []
+		for k: int in seg:
+			var q: Vector2 = c + Vector2.from_angle(TAU * k / seg) * rr
+			row.append(Vector3(q.x, _y(q, y), q.y))
+		for k: int in seg:
+			var k2: int = (k + 1) % seg
+			if not skip_roads.is_empty():
+				var mid: Vector3 = (prev[k] + prev[k2] + row[k] + row[k2]) / 4.0
+				if _in_asphalt(Vector2(mid.x, mid.z), skip_roads):
+					continue
+			if ring == 1 and r0 <= 0.0:
+				_tri(center, row[k], row[k2], color)
+			else:
+				_tri(prev[k], row[k], row[k2], color)
+				_tri(prev[k], row[k2], prev[k2], color)
+		prev = row
 
 
 func _build_roads() -> void:
@@ -276,27 +426,36 @@ func _build_roads() -> void:
 		for n: int in [map.road_a[i], map.road_b[i]]:
 			degree[n] += 1
 			node_half[n] = maxf(node_half[n], map.width(i) / 2.0)
+	_node_half = node_half
 	_on_road = true
 	for i: int in map.road_count():
 		var a: Vector2 = map.road_start(i)
 		var b: Vector2 = map.road_end(i)
 		var half: float = map.width(i) / 2.0
-		_level = map.road_bridge[i]
 		_road = i
-		_level_spans.clear()
-		if _level:
-			_level_spans = bridge_spans(map, a, b, BRIDGE_PAD)
-		_quad(a, b, half + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR)
+		# las aceras, a los lados (bajo la calzada no hacen falta)
+		_set_clip(i)
+		_band(a, b, half - 0.2, half + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR)
+		_band(a, b, -half - map.sidewalk, -half + 0.2, Y_SIDEWALK, SIDEWALK_COLOR)
+		_clip = -1
 		_quad(a, b, half, Y_ROAD, ASPHALT)
+		_clip = i
 		_markings(i, a, b, half, node_half[map.road_a[i]], node_half[map.road_b[i]], degree[map.road_a[i]], degree[map.road_b[i]])
-		_level = false
+		_set_clip(-1)
 	for n: int in map.nodes.size():
-		if degree[n] == 0 or _straight_through(n):
-			continue  # en mitad de una calle recta no hace falta (en cuesta asomaría por encima)
+		# también donde la calle solo se quiebra: tapa la cuña que dejan las dos bandas por fuera
 		if degree[n] > 0:
-			_road = map.edges_at(n)[0]  # el disco del cruce, a la altura del cruce
-			_disc(map.nodes[n], node_half[n] + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR)
-			_disc(map.nodes[n], node_half[n] + 0.4, Y_ROAD + 0.001, ASPHALT)
+			# el cruce, apoyado en el suelo (o en el túnel): un disco de asfalto y, alrededor, la acera
+			# de las esquinas (sin los trozos que caen en la calzada de las calles que llegan)
+			_road = map.edges_at(n)[0]
+			# junto a un tablero (puente o paso elevado), a la altura del tablero
+			for e: int in map.edges_at(n):
+				_road = e
+				if _on_deck(map.nodes[n]):
+					break
+				_road = map.edges_at(n)[0]
+			_disc(map.nodes[n], node_half[n], Y_ROAD, ASPHALT)
+			_disc(map.nodes[n], node_half[n] + map.sidewalk, Y_SIDEWALK, SIDEWALK_COLOR, node_half[n], _roads_near_node(n))
 	_on_road = false
 
 
@@ -370,14 +529,6 @@ func _markings(i: int, a: Vector2, b: Vector2, half: float, _ra: float, _rb: flo
 			stripe += 1.4
 
 
-## ¿El cruce `n` solo une dos tramos de la misma calle casi en línea recta?
-func _straight_through(n: int) -> bool:
-	var e: PackedInt32Array = map.edges_at(n)
-	if e.size() != 2:
-		return false
-	return map.dir_from(n, e[0]).dot(map.dir_from(n, e[1])) < -0.97
-
-
 ## Línea discontinua a lo largo de la calle, desplazada `off` del eje.
 func _dashes(a: Vector2, d: Vector2, start: float, end: float, off: Vector2, dash: float) -> void:
 	var t: float = start
@@ -397,10 +548,9 @@ func _build_roundabouts() -> void:
 		var y: float = map.roundabout_y(rb)
 		if is_nan(y):
 			continue
-		_fixed_y = y
 		_disc(c, inner, Y_SIDEWALK + 0.12, SIDEWALK_COLOR)
 		_disc(c, inner - 1.0, Y_SIDEWALK + 0.14, PLAZA_STONE if plaza else ISLAND_GRASS)
-		_fixed_y = NAN
+		y = terrain.surface(c)
 		if plaza:
 			Build.cyl(parent, 3.2, 0.7, Vector3(c.x, y + 0.35, c.y), Color(0.75, 0.73, 0.68))
 			Build.cyl(parent, 2.7, 0.2, Vector3(c.x, y + 0.72, c.y), Color(0.3, 0.55, 0.7))
@@ -598,6 +748,21 @@ const OVERPASS_MARGIN: float = 12.0
 const ABUTMENT: Color = Color(0.62, 0.6, 0.56)
 
 
+## Media longitud del tablero de un paso elevado: cubre todo el suelo que
+## `Terrain._dig_underpasses` rebaja (hasta una celda y pico más allá de la acera de abajo) y una
+## celda más, porque la malla ya baja desde el vértice anterior: si no, el coche se hunde antes del
+## tablero y choca con su canto.
+func _overpass_half_span(o: Dictionary) -> float:
+	var up: int = o["upper"]
+	var lo: int = o["lower"]
+	var ud: Vector2 = (map.road_end(up) - map.road_start(up)).normalized()
+	var ld: Vector2 = (map.road_end(lo) - map.road_start(lo)).normalized()
+	var sin_a: float = maxf(0.5, absf(ud.cross(ld)))  # cruces en ángulo: el hueco es más largo
+	var dig_sin: float = maxf(0.3, absf(ud.cross(ld)))
+	var lower_w: float = map.width(lo) + map.sidewalk * 2.0
+	return maxf(lower_w / sin_a / 2.0 + OVERPASS_MARGIN, (lower_w / 2.0 + Terrain.CELL * 1.2) / dig_sin + Terrain.CELL + 2.0)
+
+
 func _build_overpasses() -> void:
 	for o: Dictionary in map.overpasses:
 		var x: Vector2 = o["at"]
@@ -608,12 +773,7 @@ func _build_overpasses() -> void:
 		var sin_a: float = maxf(0.5, absf(ud.cross(ld)))  # cruces en ángulo: el hueco es más largo
 		var lower_w: float = map.width(lo) + map.sidewalk * 2.0
 		var upper_w: float = map.width(up) + map.sidewalk * 2.0
-		# el tablero cubre todo el suelo que `Terrain._dig_underpasses` rebaja (hasta una celda y pico
-		# más allá de la acera de abajo) y una celda más, porque la malla ya baja desde el vértice
-		# anterior: si no, el coche se hunde antes del tablero y choca con su canto
-		var dig_sin: float = maxf(0.3, absf(ud.cross(ld)))
-		var half_span: float = maxf(lower_w / sin_a / 2.0 + OVERPASS_MARGIN, (lower_w / 2.0 + Terrain.CELL * 1.2) / dig_sin + Terrain.CELL + 2.0)
-		for piece: Array in _road_window(up, x, half_span):
+		for piece: Array in _road_window(up, x, _overpass_half_span(o)):
 			_deck(int(piece[0]), piece[1] as Vector2, piece[2] as Vector2, upper_w)
 		var y_up: float = map.road_y(up, x)
 		var y_lo: float = map.road_y(lo, x)

@@ -618,9 +618,11 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
     for n in adj:
         p = g.pos[n]
         y[n] = sample(grid, p) if L.point_in_poly(p, COAST) else 0.0
-    for n in adj:  # sobre el agua: al menos un poco por encima
+    for n in adj:  # sobre el agua: al menos un poco por encima; en tierra, nunca bajo el mar
         if not L.point_in_poly(g.pos[n], COAST):
             y[n] = 1.2
+        else:
+            y[n] = max(y[n], MIN_ROAD_Y)
     # los cruces dentro de un recinto aplanado (o en su borde) quedan fijos a su altura
     fixed: set[int] = set()
     for n in adj:
@@ -628,8 +630,14 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
             if poly_dist(g.pos[n], poly) < 5.0:
                 y[n] = pad_level(poly, level)
                 fixed.add(n)
-    ground = dict(y)
     on_land = {n: L.point_in_poly(g.pos[n], COAST) for n in adj}
+    # en los barrios la rasante no sigue cada bulto del relieve: el objetivo de cada cruce es la media
+    # del terreno a URBAN_GROUND_R metros a la redonda (solo la tierra)
+    urban = {n for n in adj if on_land[n] and n not in fixed
+             and any(L.point_in_poly(g.pos[n], d["poly"]) for d in DISTRICTS)}
+    for n in urban:
+        y[n] = max(MIN_ROAD_Y, urban_ground(grid, g.pos[n]))
+    ground = dict(y)
     edges = [((a, b), (BRIDGE_GRADE if e["bridge"] else MAX_GRADE.get(e["kind"], 0.1)) * L.dist(g.pos[a], g.pos[b]))
              for (a, b), e in g.edges.items()]
 
@@ -657,6 +665,10 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
                 d = CLEARANCE - (yu - yl)
                 if d > 0.005:
                     up = d if (la in fixed and lb in fixed) else d * 0.8
+                    # la calle de abajo no baja del nivel del mar (se inundaría): sube más la de arriba
+                    room = min(y[n] - MIN_ROAD_Y for n in (la, lb))
+                    if d - up > room:
+                        up = d - max(0.0, room)
                     for n in (ua, ub):
                         if n not in fixed:
                             y[n] += up
@@ -675,7 +687,32 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
             if on_land[n] and n not in fixed:
                 y[n] += 0.25 * (ground[n] - y[n])
     enforce(2000)
+    # acuerdos verticales en los barrios: cada cruce se acerca a la media de sus vecinos (sin jorobas
+    # ni baches de un cruce a otro), sin pasar de la pendiente máxima ni perder el gálibo
+    for _ in range(URBAN_SMOOTH_PASSES):
+        new = {}
+        for n in urban:
+            nb = adj[n]
+            if nb:
+                new[n] = 0.5 * y[n] + 0.5 * sum(y[m] for m in nb) / len(nb)
+        for n, v in new.items():
+            y[n] = max(MIN_ROAD_Y, v)
+        enforce(20)
+    enforce(2000)
     return y
+
+
+def urban_ground(grid: list[list[float]], p: Vec) -> float:
+    """Altura media de la tierra a URBAN_GROUND_R metros a la redonda de `p`."""
+    total, count = 0.0, 0
+    r = URBAN_GROUND_R
+    for k in range(-4, 5):
+        for j in range(-4, 5):
+            q = (p[0] + k * r / 4.0, p[1] + j * r / 4.0)
+            if k * k + j * j <= 16 and L.point_in_poly(q, COAST):
+                total += sample(grid, q)
+                count += 1
+    return total / count if count else sample(grid, p)
 
 
 # ================================================================== barrios: datos de su trama (fase 2)
@@ -788,6 +825,9 @@ GAP_MAX = 60.0
 # enlaces (cruces con avenidas y carreteras, y donde una vía acaba en la autovía); en los demás
 # cruces la autovía pasa por encima con un paso elevado de al menos CLEARANCE metros libres.
 CLEARANCE = 7.0
+MIN_ROAD_Y = 0.5  # ninguna calle en tierra por debajo (el mar está a -1 y el agua lo taparía)
+URBAN_GROUND_R = 100.0  # en los barrios, la rasante sigue la media del relieve en este radio…
+URBAN_SMOOTH_PASSES = 30  # …y se suaviza entre cruces vecinos estas veces
 LINK_KINDS = {"avenida", "carretera"}
 
 

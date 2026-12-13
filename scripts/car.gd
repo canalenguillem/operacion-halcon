@@ -14,16 +14,18 @@ func _ready() -> void:
 	enter_range = data.enter_range
 	floor_snap_length = data.floor_snap
 	floor_max_angle = deg_to_rad(50.0)
-	# caja de 2 × 1,3 × 4,4 m con los bajos achaflanados delante y detrás (0,3 m de alto en 0,6 m):
-	# con el fondo plano, cualquier canto de pocos centímetros (entre dos tableros de un puente, una
-	# junta del asfalto) lo paraba en seco; la cara inclinada cuenta como suelo y sube por encima
+	# caja de 2 × 1,3 × 4,4 m con los bajos achaflanados por los cuatro lados (0,3 m de alto en 0,6 m
+	# delante y detrás, 0,25 m en 0,25 m a los lados): con el fondo plano, cualquier canto de pocos
+	# centímetros (entre dos tableros de un puente, una junta del asfalto, el borde de una calle que
+	# se solapa con otra en un cruce) lo paraba en seco; la cara inclinada cuenta como suelo y sube
 	var sh := ConvexPolygonShape3D.new()
 	var pts := PackedVector3Array()
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			pts.append(Vector3(sx * 1.0, 0.65, sz * 2.2))
 			pts.append(Vector3(sx * 1.0, -0.35, sz * 2.2))
-			pts.append(Vector3(sx * 1.0, -0.65, sz * 1.6))
+			pts.append(Vector3(sx * 1.0, -0.4, sz * 1.6))
+			pts.append(Vector3(sx * 0.75, -0.65, sz * 1.6))
 	sh.points = pts
 	Build.collider(self, sh, Vector3(0, 0.65, 0))
 	model = Node3D.new()
