@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="CountrysideData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/countryside_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+pine_height = 110.0
+pine_slope = 0.88
+pine_slope_height = 45.0
+reed_reach = 35.0
+reed_height = 30.0
+meseta_center = Vector2(-200, -1100)
+meseta_radius = 1000.0
+vine_height = 40.0
+parcel = 160.0
+vine_share = 55
+olive_share = 45
+olive_height = 12.0
+grid = 12.0
+pine_fill = 70
+meadow_fill = 6
+reed_fill = 55
+olive_step = 14.0
+vine_row = 3.2
+vine_segment = 16.0
+chunk = 800.0
+tree_range = 1500.0
+low_range = 700.0
+pine_ground = Color(0.2, 0.32, 0.16, 1)
+olive_ground = Color(0.55, 0.5, 0.33, 1)
+vine_ground = Color(0.56, 0.45, 0.31, 1)
+reed_ground = Color(0.42, 0.48, 0.28, 1)

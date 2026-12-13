@@ -396,7 +396,8 @@ func make_node() -> Node3D:
 	return root
 
 
-## Color de cada vértice: hierba o matorral según el ruido, tierra en las laderas, roca arriba,
+## Color de cada vértice: hierba o matorral según el ruido, el tono de cada zona del campo
+## (pinar, olivar, viña, cañaveral: `Countryside.biome`), tierra en las laderas, roca arriba,
 ## arena en la orilla, la playa y el fondo del embalse, y verde de marisma.
 func _colors() -> PackedColorArray:
 	var colors := PackedColorArray()
@@ -462,7 +463,14 @@ func _colors() -> PackedColorArray:
 						break
 					if ground_boxes[g].has_point(p) and Geometry2D.is_point_in_polygon(p, ground_polys[g]):
 						c = ground_cols[g].lerp(c, 0.15)
+						zoned = true
 						break
+				if not zoned:  # el campo: el tono de su zona
+					var zone: String = Countryside.biome(Countryside.DATA, p, h, ny, Countryside.river_distance(map, p),
+						false, Countryside.parcel_roll(Countryside.DATA, p))
+					var tint: Color = Countryside.ground_tint(Countryside.DATA, zone)
+					if tint.a > 0.0:
+						c = c.lerp(Color(tint.r, tint.g, tint.b), 0.6 + 0.25 * n)
 				if h > 160.0:
 					c = c.lerp(Color(0.5, 0.47, 0.42), smoothstep(160.0, 300.0, h))  # roca en la sierra
 				if ny < 0.9:
