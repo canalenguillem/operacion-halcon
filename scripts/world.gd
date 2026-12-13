@@ -67,6 +67,10 @@ static func _points(pts: PackedVector2Array, y: float) -> Array[Vector3]:
 	return out
 
 
+## Trozos en que se juntan las piezas sueltas y distancia a la que se dejan de dibujar.
+const MERGE_CHUNK: float = 400.0
+const MERGE_RANGE: float = 3000.0
+
 var map: CityMap = CityMap.get_default()
 ## Relieve de la isla (alturas del suelo); se calcula en `build()`.
 var terrain: Terrain
@@ -127,6 +131,11 @@ func build() -> void:
 	_build_ground()
 	_build_base()
 	_build_dest()
+	# las piezas sueltas (puentes, pilas, base, baterías…) en pocas mallas; lo que se mueve, aparte
+	var moving: Array[Node] = [barrier, marker]
+	moving.append_array(railway.gates)
+	moving.append_array(railway.gate_lights)
+	MeshMerger.merge(self, moving, MERGE_CHUNK, MERGE_RANGE)
 
 
 ## Aplica la calidad de sombras de las opciones.
