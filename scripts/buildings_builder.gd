@@ -244,26 +244,45 @@ func _squalor(base: Vector3, yaw: float, size: Vector3, v: int) -> void:
 		_add("graffiti", box, plain, _box_t(at, yaw, Vector3(1.6, 1.4, 0.08)), Color(0.4, 0.3, 0.2))
 
 
+## Lado de los trozos en que se reparten las piezas (cada trozo, una llamada de dibujo: así la cámara
+## no dibuja los que quedan fuera de la vista) y distancias de dibujo de los detalles.
+const CHUNK: float = 500.0
+const SMALL_RANGE: Dictionary = {"balcony": 700.0, "door": 450.0, "graffiti": 450.0, "prop": 450.0,
+	"pool_edge": 900.0, "pool_water": 900.0, "roof_unit": 900.0, "container": 1500.0, "neon": 2000.0}
+
+
 func _flush() -> void:
 	for part: String in _parts:
 		var entry: Dictionary = _parts[part]
 		var ts: Array = entry["t"]
 		var cs: Array = entry["c"]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = entry["mesh"] as Mesh
-		mm.instance_count = ts.size()
+		var groups: Dictionary = {}  # trozo → índices
 		for k: int in ts.size():
-			mm.set_instance_transform(k, ts[k] as Transform3D)
-			mm.set_instance_color(k, cs[k] as Color)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Buildings_" + part
-		mmi.multimesh = mm
-		mmi.material_override = entry["mat"] as Material
-		if part in ["neon", "pool_water", "door", "prop"]:
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		parent.add_child(mmi)
+			var o: Vector3 = (ts[k] as Transform3D).origin
+			var key := Vector2i(floori(o.x / CHUNK), floori(o.z / CHUNK))
+			if not groups.has(key):
+				groups[key] = []  # (Array y no PackedInt32Array: este se copia al sacarlo del diccionario)
+			(groups[key] as Array).append(k)
+		for key: Vector2i in groups:
+			var idx: Array = groups[key]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = entry["mesh"] as Mesh
+			mm.instance_count = idx.size()
+			for j: int in idx.size():
+				mm.set_instance_transform(j, ts[int(idx[j])] as Transform3D)
+				mm.set_instance_color(j, cs[int(idx[j])] as Color)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Buildings_%s_%d_%d" % [part, key.x, key.y]
+			mmi.multimesh = mm
+			mmi.material_override = entry["mat"] as Material
+			if part in ["neon", "pool_water", "door", "prop"]:
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if SMALL_RANGE.has(part):
+				mmi.visibility_range_end = float(SMALL_RANGE[part])
+				mmi.visibility_range_end_margin = 50.0
+			parent.add_child(mmi)
 
 
 static var _box_mesh: BoxMesh
