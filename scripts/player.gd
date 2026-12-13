@@ -28,7 +28,7 @@ func _ready() -> void:
 	col = Build.collider(self, cap, Vector3(0, 0.9, 0))
 	model = Humanoid.new()
 	add_child(model)
-	model.build(Color(0.85, 0.3, 0.15), Color(0.15, 0.2, 0.4), Color(0.9, 0.72, 0.58), Color(0.2, 0.13, 0.08), 0.28)
+	model.build(false)
 
 
 func _physics_process(dt: float) -> void:

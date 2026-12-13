@@ -104,7 +104,8 @@ Una calle del Centro con mucho más detalle como prueba; si convence y va fluida
 - [ ] **Humano (paso 2):** pasear de día y de noche por el Centro, el Ensanche y una urbanización (¿charcos, `wetness` en `ground_layer.gdshader`? ¿ventanas encendidas, `lit_share` en `facade.gdshader`? ¿alguna fachada rara en casas bajas o edificios singulares?) y mirar si va fluido en coche y en el caza
 - [x] Paso 3: locales en los bajos de torres, bloques y hoteles que dan a una calle (escaparate con interior simulado, puerta, rótulo, cornisa, persianas echadas, cada uno a la altura de su acera), toldos, banderolas y carteles grandes; árboles con copa de hojas en las calles y en el campo (`Foliage`)
 - [ ] **Humano (paso 3):** pasear por el Centro, el Ensanche y Levante (¿algún local hundido, flotando o tapando una puerta o un paso? ¿demasiados toldos o carteles?, porcentajes en `_shops`), mirar los árboles de cerca y de lejos, y decir si va fluido en la sierra
-- [ ] Paso 4: coche y personaje nuevos
+- [x] Paso 4: coche deportivo con interior, cristales y ruedas que ruedan y giran con la dirección (`assets/models/car.glb`), y personas con esqueleto (`Humanoid`, `assets/models/person.glb`): el jugador con chaqueta y vaqueros y los soldados de camuflaje con casco, mochila y fusil. Solo cambia el aspecto: colisiones, conducción y puntería siguen igual
+- [ ] **Humano (paso 4):** andar, correr, saltar, disparar y conducir (¿los pies patinan?, `STRIDE` y `MAX_SWING` en `humanoid.gd`; ¿las manos llegan al arma?; ¿el coche apoya bien en cuestas y bordillos?, ¿las ruedas giran lo justo?, `WHEEL_STEER` en `car.gd`), y mirar a los soldados de cerca y al caer
 
 ## Por decidir
 - Policía y tráfico en la ciudad, más misiones, armas en el caza, modo online (skill `juego-online`).

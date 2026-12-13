@@ -49,7 +49,7 @@ Main (Node3D)                    raíz: crea todo, reparte el input y llama a lo
 
 - `Vehicle` (`scripts/vehicle.gd`) es la base de coche y caza: `is_jet`, `driver`, `dead`, `hp`, `speed`, `enter_range`, `can_exit()`, `hurt()`, `controlled()` y `resolve_bumps()` (atropellos y choques).
 - `Build` (`scripts/build.gd`): ayudas estáticas para crear mallas primitivas, materiales (con caché) y colisiones. `Build.extrude` hace un prisma a partir de un polígono convexo (alas, derivas, perfil del coche, tejados) y `Build.windows_mat` es el material de fachada con ventanas (textura generada, triplanar en coordenadas del mundo, una ventana cada 3 m).
-- `Humanoid` (`scripts/humanoid.gd`): muñeco articulado del jugador y de los soldados. `animate(velocidad, dt, apuntando)` balancea piernas y brazos; el ángulo sale de `Humanoid.swing` (con tests).
+- `Humanoid` (`scripts/humanoid.gd`): persona con esqueleto (`assets/models/person.glb`) del jugador y de los soldados (`build(soldado)`). `animate(velocidad, dt, apuntando)` coloca los huesos por código, sin animaciones grabadas: las piernas según la distancia andada (`Humanoid.swing`, con tests) y los brazos, al apuntar, con un codo calculado para que las manos lleguen al arma. El modelo del coche (`assets/models/car.glb`) son dos mallas, `Body` y `Wheel`; `Car` les pone los materiales por el nombre (`M_Paint`, `M_Glass`…). Los dos se regeneran con `tools/models/`.
 
 ## Misión
 
