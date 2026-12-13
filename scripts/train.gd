@@ -45,7 +45,8 @@ func setup(m: CityMap, d: TrainData, stops: PackedFloat32Array, at_stop: int, go
 	_place()
 
 
-func _physics_process(dt: float) -> void:
+## Avanza el tren y daña lo que pilla (lo llama `RailTraffic.tick`).
+func tick(dt: float) -> void:
 	logic.step(dt)
 	_place()
 	if logic.speed > logic.data.hit_speed:

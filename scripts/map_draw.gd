@@ -45,7 +45,28 @@ static func draw_world(ci: CanvasItem, map: CityMap, xf: Transform2D, view: Rect
 		for n: int in map.nodes.size():
 			if big.has_point(map.nodes[n]):
 				ci.draw_circle(map.nodes[n], 5.5, UiStyle.MAP_ROAD)
+	_draw_rail(ci, map, big, min_w)
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## La vía del tren (por encima de las calles: casi todo es viaducto) y sus estaciones.
+static func _draw_rail(ci: CanvasItem, map: CityMap, big: Rect2, min_w: float) -> void:
+	var w: float = maxf(map.rail_half_width * 1.2, min_w * 2.0)
+	for k: int in map.rail_pts.size() - 1:
+		var a := Vector2(map.rail_pts[k].x, map.rail_pts[k].z)
+		var b := Vector2(map.rail_pts[k + 1].x, map.rail_pts[k + 1].z)
+		if not big.intersects(Rect2(a, Vector2.ZERO).expand(b)):
+			continue
+		var tunnel: bool = map.rail_kind[k] == "tunel" and map.rail_kind[k + 1] == "tunel"
+		ci.draw_line(a, b, UiStyle.MAP_RAIL_TUNNEL if tunnel else UiStyle.MAP_RAIL, w)
+		if not tunnel and (k / 3) % 2 == 0:  # tramos claros de 30 m
+			ci.draw_line(a, b, UiStyle.MAP_RAIL_DASH, w * 0.4)
+	for st: Dictionary in map.rail_stations:
+		var p: Vector2 = st["pos"]
+		if big.has_point(p):
+			var r: float = maxf(9.0, min_w * 3.0)
+			ci.draw_rect(Rect2(p - Vector2(r, r), Vector2(r, r) * 2.0), UiStyle.MAP_RAIL)
+			ci.draw_rect(Rect2(p - Vector2(r, r) * 0.6, Vector2(r, r) * 1.2), UiStyle.MAP_STATION)
 
 
 ## Ruta del GPS (en coordenadas del mundo).

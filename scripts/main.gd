@@ -160,6 +160,7 @@ func _physics_process(dt: float) -> void:
 		air_defense.tick(dt)
 	halcon.tick()
 	gps.tick(dt)
+	rail.tick(dt)
 	camera.tick(dt)
 	day_night.tick(dt)
 	game_audio.tick()

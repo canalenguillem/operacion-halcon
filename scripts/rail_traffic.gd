@@ -36,8 +36,10 @@ func setup() -> void:
 	closed.fill(false)
 
 
-func _physics_process(dt: float) -> void:
+func tick(dt: float) -> void:
 	var map: CityMap = main.world.map
+	for t: Train in trains:
+		t.tick(dt)
 	for c: int in map.rail_crossings.size():
 		var p: float = float(map.rail_crossings[c]["s"])
 		var any: bool = false

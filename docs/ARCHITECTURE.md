@@ -24,6 +24,8 @@ Main (Node3D)                    raíz: crea todo, reparte el input y llama a lo
 ├── Missile (Node3D)             se crean al disparar una batería
 ├── CameraRig (Camera3D)         orbital a pie y en coche, persecución en el caza, sacudida
 ├── Gps (Node)                   ruta por las calles al objetivo o al destino marcado
+├── RailTraffic (Node)           cercanías: los trenes y las barreras de los pasos a nivel
+│   └── Train × 2 (Node3D)       tres coches (`AnimatableBody3D`) que siguen la vía
 ├── DayNight (Node)              hora del juego: sol, luna, cielo, ventanas y luces de farolas
 ├── CanvasLayer → Hud (Control)  incluye el radar (`Radar`)
 ├── CanvasLayer (capa 10) → Menu, MapScreen  menús y mapa a pantalla completa
@@ -41,6 +43,7 @@ Main (Node3D)                    raíz: crea todo, reparte el input y llama a lo
 | Caza | `Jet` (hereda de `Vehicle`) | `JetLogic` | `JetData` → `data/jet.tres` |
 | Soldado | `Soldier` | `SoldierLogic` | `SoldierData` → `data/soldier.tres` |
 | Misil y baterías | `Missile` (y `AirDefense`) | `MissileLogic` | `MissileData` → `data/missile.tres` |
+| Tren | `Train` (y `RailTraffic`) | `TrainLogic` | `TrainData` → `data/train.tres` |
 | Misión | `HalconMission` | `MissionState` | constantes en `MissionState` |
 | Mundo | `World` | funciones estáticas de `World` (`in_base`, `dest_distance`, `clear_spot`) | constantes en `World` |
 
@@ -54,7 +57,7 @@ Main (Node3D)                    raíz: crea todo, reparte el input y llama a lo
 
 ## Sistemas y quién llama a quién
 
-`Main` es la raíz de composición: crea el mundo, los sistemas y los actores y no tiene lógica de juego propia. Cada sistema es un nodo hijo con una referencia `main` y un método `tick(...)` que `Main._physics_process` llama en este orden: `combat` → `driving` → `air_defense` (si la partida sigue) → `halcon` → `camera` → `game_audio` → `dev`. Los sistemas no tienen `_physics_process` propio, así el orden es explícito.
+`Main` es la raíz de composición: crea el mundo, los sistemas y los actores y no tiene lógica de juego propia. Cada sistema es un nodo hijo con una referencia `main` y un método `tick(...)` que `Main._physics_process` llama en este orden: `combat` → `driving` → `air_defense` (si la partida sigue) → `halcon` → `gps` → `rail` → `camera` → `day_night` → `game_audio` → `dev`. Los sistemas no tienen `_physics_process` propio, así el orden es explícito.
 
 | Campo en `Main` | Clase | Qué hace |
 |---|---|---|
@@ -65,6 +68,7 @@ Main (Node3D)                    raíz: crea todo, reparte el input y llama a lo
 | `air_defense` | `AirDefense` | baterías, `missiles`, `drop_flares`, `nearest_missile()` |
 | `halcon` | `HalconMission` | `objective_pos()`, `objective_text()`, mensajes de fin |
 | `day_night` | `DayNight` | `hour`, `apply()` (lógica en `DayNightLogic`, datos en `data/day_night.tres`) |
+| `rail` | `RailTraffic` | `trains`, `closed` (pasos a nivel cerrados); mueve las barreras de `World.railway` |
 | `gps` | `Gps` | `route`, `set_waypoint(p)`, `clear_waypoint()`, `destination()` (usa `RoadRouter`) |
 | `game_audio` | `GameAudio` | bucles de sonido |
 | `dev` | `DevTools` | ayudas de desarrollo |
@@ -126,7 +130,8 @@ El mapa es una **isla** descrita como datos en `data/map/city.json`, que genera 
 - `CityMap` (`scripts/city_map.gd`, con tests en `tests/test_city_map.gd`): carga el JSON una vez (`CityMap.get_default()`) y responde consultas: `on_land`, `district_at`, `in_zone`, `road_clearance` (con índice espacial), `poi(id)`, `river_polygon()`. Las calles son un grafo: `nodes` (cruces) y `road_a`/`road_b`/`road_type`/`road_bridge`.
 - `Terrain` (`scripts/terrain.gd`, tests en `tests/test_terrain.gd`): relieve en una rejilla de 10 m que cubre la isla, hecho como una explanación de obra civil (`build`). En el campo, el relieve natural (`CityMap.relief_at`) y, junto a cada calle, la altura de su calzada con arcén llano y un talud proporcional al desmonte o terraplén. En los barrios, el suelo de cada manzana es una superficie suave entre las calles que la rodean (media de las rasantes de las calles a menos de 70 m, pesada por la distancia a su acera; se funde con el campo en el borde del barrio). Bajo cada calle el suelo no sube de su rasante (salvo el de otra calzada, como el terraplén de una autovía), y la tierra de los barrios y junto a las calles no baja del nivel del mar. Para ir rápido, cada calle se recorre una vez y anota sus vértices cercanos (no se busca la calle más cercana de cada vértice). La tierra se ensancha 7 m hacia el agua para que la pendiente de la orilla quede fuera de calles y barrios. Malla en trozos de 64 celdas con colores por vértice (hierba, roca, arena, golf, marisma, parques, suelo de cada barrio, tierra en laderas) y colisión `HeightMapShape3D`. `surface(p)` es la altura a la que se apoya todo lo demás.
 - `CityBuilder` (`scripts/city_builder.gd`): islotes (llanos, con borde y colisión), agua a y = -1 y fondo a y = -2,2. Todo lo plano (aceras, calzadas, cruces, pasos de cebra, marcas, pista del aeropuerto) va en **una sola malla** con colores por vértice, **apoyada en el relieve**: cada banda se trocea cada 4 m a lo largo y a lo ancho y sus puntos toman la altura del terreno, así que lo que se ve es lo que se pisa (la colisión es la del relieve). Solo los tramos sobre tablero (puentes, con 16 m de más, y los pasos elevados con su rampa) y los túneles van a la altura de su calzada. Cada cruce es un disco de asfalto con un anillo de acera alrededor del que se quitan los trozos que caen en alguna calzada (quedan las esquinas); las aceras y marcas de cada calle se cortan donde entran en la calzada de otra calle de sus cruces o en el disco del cruce. El material (`shaders/ground_layer.gdshader`) adelanta cada vértice unos centímetros hacia la cámara, más cuanto más arriba va la capa (acera < calzada < marcas, en el alfa del color): el relieve no asoma entre dos puntos del troceado y las capas no se pelean. Los puentes son cajas con colisión y barandillas, siempre horizontales.
-- `World` lo orquesta (`terrain`, ciudad, edificios, mobiliario) y añade cielo, árboles (`clear_spot`), nubes, base aérea, baterías y el islote del aeródromo.
+- **Tren de cercanías.** `tools/map/rail.py` traza la línea (Villalba de la Sierra – La Fundición – Estación Central – El Puerto – Aeropuerto, 7,3 km) a partir de puntos de control y le da rasante: pendiente máxima del 4,5 %, andenes llanos de 110 m, pasos a nivel a la altura de la calle, 8,5 m libres sobre autovías y avenidas y 5,5 m sobre las calles; luego clasifica cada punto (cada 10 m) en `viaducto`, `tunel` o `suelo` y quita los edificios que pisa. En `city.json` va como `railway` (`pts` [x, z, y], `kind`, `stations`, `crossings`); `CityMap` lo lee en `rail_pts`/`rail_kind`/`rail_s`/`rail_stations`/`rail_crossings` y da `rail_point(s)`, `rail_segment(s)` y `rail_clearance(p)`. `Terrain` explana la vía a ras y en túnel como una calle más (`beds()`). `RailwayBuilder` (`World.railway`) construye doble vía, viaductos con pilas que no pisan calzadas, túneles artificiales, andenes con marquesina y rótulo y las barreras de los pasos a nivel (`gates`, `gate_crossing`, `gate_lights`), en trozos de ~400 m con distancia de dibujo. `TrainLogic` va y viene entre las cabeceras, para centrado en cada andén y cambia de vía al dar la vuelta; `closes(s)` dice si un paso a nivel tiene que estar cerrado. Cada coche de `Train` es un `AnimatableBody3D` con un `Area3D`: lo que pilla en marcha recibe `hit_damage` (el coche explota, el jugador muere).
+- `World` lo orquesta (`terrain`, ciudad, edificios, mobiliario, vía del tren) y añade cielo, árboles (`clear_spot`), nubes, base aérea, baterías y el islote del aeródromo.
 - Rendimiento medido con `--fps` (RTX 3050 portátil): 120-145 fps en el centro y volando, menos de 300 llamadas de dibujo.
 - El minimapa (`Hud.MiniMap`) pinta la isla, el río y las calles de `CityMap`.
 
