@@ -59,6 +59,8 @@ var _road: int = -1
 var _river: PackedVector2Array
 ## Extremos de los tableros (puentes y pasos elevados): [punto, cara de arriba (y), hacia fuera, ancho].
 var _deck_ends: Array = []
+## Caras con colisión de la calzada que se dibuja por encima del relieve (ver `_solid`).
+var _road_faces := PackedVector3Array()
 
 
 func _init(m: CityMap, t: Terrain, p: Node3D) -> void:
@@ -89,6 +91,7 @@ func build(ground_material: Material) -> void:
 	_build_overpasses()
 	_build_deck_ramps()
 	_build_tunnels()
+	_build_road_body()
 
 
 # ---------------------------------------------------------------- suelo y agua
@@ -345,10 +348,45 @@ func _tri(p0: Vector3, p1: Vector3, p2: Vector3, color: Color) -> void:
 	nrm = Vector3.UP if nrm.length_squared() < 1e-8 else nrm.normalized()
 	if nrm.y < 0.0:
 		nrm = -nrm
+	if _on_road:
+		_solid(p0, p1, p2, nrm, color.a)
 	for v: Vector3 in [p0, p1, p2]:
 		_flat.set_color(color)
 		_flat.set_normal(nrm)
 		_flat.add_vertex(v)
+
+
+## Lo que se ve es lo que se pisa: junto a los tableros la calzada va a su altura y el relieve puede
+## quedar hasta 2 m por debajo; sin esto el coche se hunde en el asfalto. Se guardan las caras de
+## calzada (y las de acera casi llanas: las empinadas harían de pared) que no tocan el relieve.
+func _solid(p0: Vector3, p1: Vector3, p2: Vector3, nrm: Vector3, layer: float) -> void:
+	var lift: float = layer / 4.0  # el desplazamiento de la capa (ver `_layer`)
+	if lift > Y_ROAD + 0.005 or nrm.y < (SOLID_ROAD if lift > Y_SIDEWALK + 0.005 else SOLID_SIDEWALK):
+		return
+	var gap: float = 0.0
+	for v: Vector3 in [p0, p1, p2]:
+		gap = maxf(gap, v.y - lift - terrain.surface(Vector2(v.x, v.z)))
+	if gap < 0.03:
+		return
+	var down := Vector3(0, -lift, 0)
+	var flip: bool = (p1 - p0).cross(p2 - p0).y > 0.0  # la cara que choca es la de arriba
+	_road_faces.append_array([p0 + down, (p2 if flip else p1) + down, (p1 if flip else p2) + down])
+
+
+## Inclinación máxima (componente vertical de la normal) de las caras que chocan.
+const SOLID_ROAD: float = 0.85
+const SOLID_SIDEWALK: float = 0.96
+
+
+func _build_road_body() -> void:
+	if _road_faces.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "RoadBody"
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(_road_faces)
+	Build.collider(body, shape)
+	parent.add_child(body)
 
 
 ## Franja de `a` a `b` entre los desplazamientos laterales `off0` y `off1` (a la derecha de a→b),

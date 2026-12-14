@@ -9,6 +9,8 @@ const BODY_OFFSET: float = 0.22
 const WHEELS: Array[Vector3] = [Vector3(-0.98, 0.385, -1.49), Vector3(0.98, 0.385, -1.49), Vector3(-0.98, 0.385, 1.31), Vector3(0.98, 0.385, 1.31)]
 const WHEEL_RADIUS: float = 0.385
 const WHEEL_STEER: float = 0.5
+## Metros por encima y por debajo del coche en los que se busca el suelo de cada rueda.
+const GROUND_PROBE: float = 1.2
 
 var data: CarData = preload("res://data/car.tres")
 var color: Color = Color(0.8, 0.1, 0.1)
@@ -150,13 +152,28 @@ func _physics_process(dt: float) -> void:
 		_vy -= data.gravity * dt
 		velocity = forward * speed + Vector3(0, _vy, 0)
 	move_and_slide()
-	# la carrocería se inclina con la cuesta (el cuerpo de colisión sigue recto)
-	var local_up: Vector3 = (global_transform.basis.inverse() * up).normalized()
-	var want := Basis(Quaternion(Vector3.UP, local_up))
-	model.basis = model.basis.slerp(want, clampf(data.tilt_speed * dt, 0.0, 1.0)).orthonormalized()
+	_settle(dt)
 	_turn_wheels(steer, dt)
 	resolve_bumps(forward, data.min_impact, data.impact_damage, data.run_over_speed)
 	update_smoke(data.max_hp, Vector3(0, 1.0, -1.6))
+
+
+## Apoya la carrocería en el suelo que hay bajo las cuatro ruedas (el cuerpo de colisión sigue recto).
+## No vale la normal del contacto: es la de un solo punto, y en un cambio de rasante enterraba el morro.
+func _settle(dt: float) -> void:
+	var want := Transform3D.IDENTITY
+	if is_on_floor():
+		var ground: PackedFloat32Array = PackedFloat32Array()
+		var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+		for at: Vector3 in WHEELS:
+			var p: Vector3 = global_transform * Vector3(at.x, 0, at.z + BODY_OFFSET)
+			var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * GROUND_PROBE, p + Vector3.DOWN * GROUND_PROBE, Layers.WORLD)
+			var hit: Dictionary = space.intersect_ray(q)
+			ground.append((hit["position"] as Vector3).y - global_position.y if not hit.is_empty() else NAN)
+		want = CarLogic.rest_pose(ground, WHEELS[2].z - WHEELS[0].z, WHEELS[1].x - WHEELS[0].x, (WHEELS[0].z + WHEELS[2].z) / 2.0 + BODY_OFFSET)
+	var k: float = clampf(data.tilt_speed * dt, 0.0, 1.0)
+	model.basis = model.basis.slerp(want.basis, k).orthonormalized()
+	model.position = model.position.lerp(want.origin, k)
 
 
 func _turn_wheels(steer: float, dt: float) -> void:

@@ -62,3 +62,30 @@ func test_en_una_cuesta_avanza_siguiendo_la_pendiente() -> void:
 
 func test_en_llano_no_cambia_la_direccion() -> void:
 	assert_eq(CarLogic.along_slope(Vector3.FORWARD, Vector3.UP), Vector3.FORWARD)
+
+
+# ---------------------------------------------------------------- apoyo en el suelo
+
+func _rest(ground: Array[float]) -> Transform3D:
+	return CarLogic.rest_pose(PackedFloat32Array(ground), 2.8, 1.96, 0.13)
+
+
+func test_en_llano_la_carroceria_va_recta() -> void:
+	var t: Transform3D = _rest([0.0, 0.0, 0.0, 0.0])
+	assert_true(t.is_equal_approx(Transform3D.IDENTITY))
+
+
+func test_cuesta_arriba_el_morro_sube_y_las_ruedas_tocan() -> void:
+	var t: Transform3D = _rest([0.2, 0.2, -0.2, -0.2])
+	assert_almost_eq((t * Vector3(0, 0, 0.13 - 1.4)).y, 0.2, 0.01, "delante")
+	assert_almost_eq((t * Vector3(0, 0, 0.13 + 1.4)).y, -0.2, 0.01, "detrás")
+
+
+func test_con_el_lado_derecho_mas_alto_se_ladea() -> void:
+	var t: Transform3D = _rest([-0.1, 0.1, -0.1, 0.1])
+	assert_almost_eq((t * Vector3(0.98, 0, 0)).y, 0.1, 0.01, "derecha")
+	assert_almost_eq((t * Vector3(-0.98, 0, 0)).y, -0.1, 0.01, "izquierda")
+
+
+func test_si_falta_suelo_bajo_una_rueda_no_se_inclina() -> void:
+	assert_eq(_rest([NAN, 0.0, 0.0, 0.3]), Transform3D.IDENTITY)
