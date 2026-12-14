@@ -26,6 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import layout as L  # noqa: E402  (grafo, limpieza y geometría)
+import rail as R  # noqa: E402  (ferrocarril: trazado, rasante, estaciones y cruces)
 
 Vec = tuple[float, float]
 ROOT = Path(__file__).resolve().parents[2]
@@ -191,7 +192,7 @@ DISTRICTS = [  # id, nombre, estilo (paleta de suelo y de edificios), rótulo, p
      "poly": [(2850, -1050), (2950, -1580), (3350, -1050), (3550, -600), (3300, -900)]},
     {"id": "puerto", "name": "El Puerto", "style": "muelles", "label": (3150, 620),
      "poly": [(2600, 260), (3550, 300), (3700, 800), (3200, 950), (2600, 700)]},
-    {"id": "farol", "name": "Barrio del Farol", "style": "ocio", "label": (2300, 330),
+    {"id": "farol", "name": "Barrio del Farol", "style": "zona_roja", "label": (2300, 330),
      "poly": [(2000, 210), (2600, 260), (2600, 650), (2100, 650)]},
     {"id": "sanlazaro", "name": "San Lázaro", "style": "bloques", "label": (1700, 330),
      "poly": [(1400, 650), (1400, 220), (2000, 210), (2100, 650), (1800, 900)]},
@@ -618,9 +619,11 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
     for n in adj:
         p = g.pos[n]
         y[n] = sample(grid, p) if L.point_in_poly(p, COAST) else 0.0
-    for n in adj:  # sobre el agua: al menos un poco por encima
+    for n in adj:  # sobre el agua: al menos un poco por encima; en tierra, nunca bajo el mar
         if not L.point_in_poly(g.pos[n], COAST):
             y[n] = 1.2
+        else:
+            y[n] = max(y[n], MIN_ROAD_Y)
     # los cruces dentro de un recinto aplanado (o en su borde) quedan fijos a su altura
     fixed: set[int] = set()
     for n in adj:
@@ -628,8 +631,14 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
             if poly_dist(g.pos[n], poly) < 5.0:
                 y[n] = pad_level(poly, level)
                 fixed.add(n)
-    ground = dict(y)
     on_land = {n: L.point_in_poly(g.pos[n], COAST) for n in adj}
+    # en los barrios la rasante no sigue cada bulto del relieve: el objetivo de cada cruce es la media
+    # del terreno a URBAN_GROUND_R metros a la redonda (solo la tierra)
+    urban = {n for n in adj if on_land[n] and n not in fixed
+             and any(L.point_in_poly(g.pos[n], d["poly"]) for d in DISTRICTS)}
+    for n in urban:
+        y[n] = max(MIN_ROAD_Y, urban_ground(grid, g.pos[n]))
+    ground = dict(y)
     edges = [((a, b), (BRIDGE_GRADE if e["bridge"] else MAX_GRADE.get(e["kind"], 0.1)) * L.dist(g.pos[a], g.pos[b]))
              for (a, b), e in g.edges.items()]
 
@@ -657,6 +666,10 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
                 d = CLEARANCE - (yu - yl)
                 if d > 0.005:
                     up = d if (la in fixed and lb in fixed) else d * 0.8
+                    # la calle de abajo no baja del nivel del mar (se inundaría): sube más la de arriba
+                    room = min(y[n] - MIN_ROAD_Y for n in (la, lb))
+                    if d - up > room:
+                        up = d - max(0.0, room)
                     for n in (ua, ub):
                         if n not in fixed:
                             y[n] += up
@@ -675,7 +688,32 @@ def grade_nodes(g: L.Graph, grid: list[list[float]], over: list[tuple] = ()) -> 
             if on_land[n] and n not in fixed:
                 y[n] += 0.25 * (ground[n] - y[n])
     enforce(2000)
+    # acuerdos verticales en los barrios: cada cruce se acerca a la media de sus vecinos (sin jorobas
+    # ni baches de un cruce a otro), sin pasar de la pendiente máxima ni perder el gálibo
+    for _ in range(URBAN_SMOOTH_PASSES):
+        new = {}
+        for n in urban:
+            nb = adj[n]
+            if nb:
+                new[n] = 0.5 * y[n] + 0.5 * sum(y[m] for m in nb) / len(nb)
+        for n, v in new.items():
+            y[n] = max(MIN_ROAD_Y, v)
+        enforce(20)
+    enforce(2000)
     return y
+
+
+def urban_ground(grid: list[list[float]], p: Vec) -> float:
+    """Altura media de la tierra a URBAN_GROUND_R metros a la redonda de `p`."""
+    total, count = 0.0, 0
+    r = URBAN_GROUND_R
+    for k in range(-4, 5):
+        for j in range(-4, 5):
+            q = (p[0] + k * r / 4.0, p[1] + j * r / 4.0)
+            if k * k + j * j <= 16 and L.point_in_poly(q, COAST):
+                total += sample(grid, q)
+                count += 1
+    return total / count if count else sample(grid, p)
 
 
 # ================================================================== barrios: datos de su trama (fase 2)
@@ -713,6 +751,8 @@ ROUNDABOUTS: list[tuple[Vec, float]] = [
 PASEO_LEVANTE = coast_inset((2950, -1580), (3380, -1050), 85.0, 2, 2)
 ENSANCHE_BLOCK = {"street_margin": 13.0, "chamfer": 12.0, "depth": 15.0, "height": (17.0, 26.0)}
 L.BUILDING_STYLES["pueblo"] = ((7, 12), (8, 12), (5, 9), 0.5, 0.5, "casa")
+# zona roja: casas viejas y estrechas, pegadas, de 3 a 5 plantas (bares y clubs en los bajos)
+L.BUILDING_STYLES["zona_roja"] = ((8, 14), (10, 16), (9.5, 16), 0.5, 0.0, "farol")
 L.BUILDING_STYLES["adosados"] = ((6.0, 7.5), (10, 12), (6.5, 7.5), 3.0, 0.0, "adosado")  # en hilera, con jardín delante
 L.ROAD_WIDTH["carretera"] = ROAD_WIDTH["carretera"]
 
@@ -764,7 +804,44 @@ def ensanche_buildings(pl) -> list[list]:
     return out
 
 
-def place_district_buildings(nodes, roads) -> list[list]:
+# Edificios singulares (fase 5): (id, tipo, ancho, fondo, cerca de). Se colocan antes que los demás
+# edificios, en el primer hueco libre en espiral alrededor de su punto (`layout.place_landmarks`),
+# sin pisar la vía del tren. El tipo decide el modelo (`BuildingsBuilder._landmark`).
+LANDMARKS = [
+    ("ayuntamiento", "ayuntamiento", 50, 34, (2950, -300)),
+    ("torre_brisa", "rascacielos", 38, 38, (3100, -520)),
+    ("banco", "banco", 34, 34, (3020, -620)),
+    ("bahia", "centro_comercial", 64, 44, (3250, -750)),
+    ("hotel_levante", "hotel_alto", 34, 26, (3060, -1180)),
+    ("hospital", "hospital", 70, 40, (2200, -800)),
+    ("comisaria", "comisaria", 40, 28, (2450, -450)),
+    ("autobuses", "autobuses", 70, 34, (2350, -330)),
+    ("armeria", "armeria", 20, 14, (1850, -700)),
+    ("bomberos", "bomberos", 42, 30, (1800, -950)),
+    ("universidad", "universidad", 90, 40, (1900, -1250)),
+    ("museo", "museo", 60, 40, (1000, -300)),
+    ("centro_comercial", "centro_comercial", 80, 55, (600, -950)),
+    ("ferris", "ferris", 60, 30, (3300, 450)),
+    ("casino", "casino", 34, 26, (2300, 430)),
+    ("central", "central", 70, 50, (600, 600)),
+    ("concesionario", "concesionario", 50, 30, (800, 420)),
+    ("gasolinera", "gasolinera", 30, 20, (-1300, -600)),
+    ("monasterio", "catedral", 26, 44, (-2700, 620)),
+]
+
+
+def place_landmarks(pl, rail) -> list[dict]:
+    """Los singulares de LANDMARKS, sin pisar la vía del tren."""
+    L.LANDMARKS = LANDMARKS
+    free = pl.free
+    pl.free = lambda corners, margin=0.3: free(corners, margin) and not rail.corridor_hits(corners)
+    try:
+        return L.place_landmarks(pl)
+    finally:
+        pl.free = free
+
+
+def place_district_buildings(nodes, roads, rail) -> tuple[list[list], list[dict]]:
     L.DISTRICTS = [{"id": d["id"], "style": d["style"], "poly": d["poly"]} for d in DISTRICTS]
     L.NO_ROADS = dict(ZONES, lago=LAKE, pista=AIRFIELD["runway"], **{f"playa{i}": b for i, b in enumerate(BEACHES)},
                       **{f"rotonda{i}": [L.polar(c, a, r - 4) for a in range(0, 360, 30)]
@@ -774,7 +851,8 @@ def place_district_buildings(nodes, roads) -> list[list]:
     L.RIVER_WIDTH = RIVER_WIDTH
     L.FINANCIAL_CORE = (3080.0, -560.0)
     pl = L.Placer(nodes, roads)
-    return ensanche_buildings(pl) + L.place_buildings(pl) + L.infill_slums(pl, 3000)
+    landmarks = place_landmarks(pl, rail)
+    return ensanche_buildings(pl) + L.place_buildings(pl) + L.infill_slums(pl, 3000), landmarks
 
 
 # ================================================================== red de calles (trazada a mano)
@@ -788,6 +866,9 @@ GAP_MAX = 60.0
 # enlaces (cruces con avenidas y carreteras, y donde una vía acaba en la autovía); en los demás
 # cruces la autovía pasa por encima con un paso elevado de al menos CLEARANCE metros libres.
 CLEARANCE = 7.0
+MIN_ROAD_Y = 0.5  # ninguna calle en tierra por debajo (el mar está a -1 y el agua lo taparía)
+URBAN_GROUND_R = 100.0  # en los barrios, la rasante sigue la media del relieve en este radio…
+URBAN_SMOOTH_PASSES = 30  # …y se suaviza entre cruces vecinos estas veces
 LINK_KINDS = {"avenida", "carretera"}
 
 
@@ -1016,7 +1097,7 @@ def street_report(g: L.Graph, streets: list[dict]) -> list[str]:
 # ================================================================== plano
 
 
-def render(path: Path, grid, nodes, node_y, roads) -> None:
+def render(path: Path, grid, nodes, node_y, roads, rail=None) -> None:
     from PIL import Image, ImageDraw, ImageFont
 
     k = 0.25
@@ -1073,6 +1154,17 @@ def render(path: Path, grid, nodes, node_y, roads) -> None:
         if r["bridge"]:
             col = (255, 255, 255)
         d.line([P(a), P(b)], fill=col, width=wd)
+    if rail is not None:  # vía del tren: negra a ras, gris en túnel, morada en viaducto; estaciones en blanco
+        colors = {"suelo": (40, 40, 40), "tunel": (150, 150, 150), "viaducto": (130, 40, 160)}
+        for j in range(len(rail.pts) - 1):  # (no `k`: es la escala que usa P)
+            d.line([P(rail.pts[j]), P(rail.pts[j + 1])], fill=colors[rail.kind[j]], width=4)
+        for st in rail.stations:
+            q = P(rail.pts[st["k"]])
+            d.rectangle([q[0] - 7, q[1] - 7, q[0] + 7, q[1] + 7], fill=(255, 255, 255), outline=(40, 40, 40), width=2)
+        for c in rail.level:
+            q = P(c["pos"])
+            d.line([q[0] - 6, q[1] - 6, q[0] + 6, q[1] + 6], fill=(220, 30, 30), width=3)
+            d.line([q[0] - 6, q[1] + 6, q[0] + 6, q[1] - 6], fill=(220, 30, 30), width=3)
     f = font(14, True)
     for dd in DISTRICTS:
         q = P(dd["label"])
@@ -1114,9 +1206,19 @@ def main() -> None:
     used = sorted({i for key in g.edges for i in key})
     nodes, roads = L.compact(g)
     mark_tunnels(nodes, roads, ys_by_index(used, node_y), grid)
-    print("edificios…")
-    buildings = place_district_buildings(nodes, roads)
     ys = [round(node_y[i], 2) for i in used]
+    print("tren…")
+    city = [d["poly"] for d in DISTRICTS if d["id"] in CITY_DISTRICTS]
+    rail = R.Rail(lambda p: sample(grid, p) if L.point_in_poly(p, COAST) else -3.0, nodes, roads, ys,
+                  ROAD_WIDTH, SIDEWALK, lambda p: any(L.point_in_poly(p, c) for c in city))
+    rail.solve()
+    rail.report()
+    print("edificios…")
+    buildings, landmarks = place_district_buildings(nodes, roads, rail)
+    print(f"{len(landmarks)} de {len(LANDMARKS)} edificios singulares")
+    before = len(buildings)
+    buildings = [b for b in buildings if not rail.corridor_hits(L.rect_corners((b[0], b[1]), (math.cos(-b[2]), math.sin(-b[2])), b[3], b[4]))]
+    print(f"{before - len(buildings)} edificios quitados por la vía del tren")
     cut = max(abs(node_y[i] - sample(grid, g.pos[i])) for i in used if L.point_in_poly(g.pos[i], COAST))
     data = {
         "version": 3,
@@ -1135,7 +1237,7 @@ def main() -> None:
         "beaches": [to_list(b) for b in BEACHES],
         "piers": [],
         "hills": [],
-        "railway": [],
+        "railway": rail.to_json(),
         "districts": [{"id": d["id"], "name": d["name"], "style": d["style"], "poly": to_list(d["poly"])} for d in DISTRICTS],
         "zones": {k: to_list(v) for k, v in ZONES.items()},
         "airport": {"runway": to_list(RUNWAY), "taxiway": to_list(TAXIWAY), "apron": to_list(APRON),
@@ -1143,7 +1245,7 @@ def main() -> None:
         "mission": {"base_center": list(BASE_CENTER), "dest": list(DEST), "route_sams": to_list(ROUTE_SAMS),
                     "car_spots": to_list(CAR_SPOTS)},
         "pois": [{"id": i, "name": n, "pos": [float(p[0]), float(p[1])]} for i, n, p in POIS],
-        "landmarks": [],
+        "landmarks": landmarks,
         "buildings_format": ["x", "z", "yaw", "ancho", "fondo", "alto", "tipo", "variante"],
         "buildings": buildings,
         "dead_ends": [[float(q[0]), float(q[1])] for st in streets for k, q in ((-1, st["pts"][-1]), (0, st["pts"][0]))
@@ -1156,7 +1258,7 @@ def main() -> None:
     }
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
     OUT_JSON.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8", newline="\n")
-    render(OUT_PNG, grid, nodes, ys, roads)
+    render(OUT_PNG, grid, nodes, ys, roads, rail)
     land = sum(1 for row in grid for v in row if v > -2.5) * CELL * CELL / 1e6
     print(f"{len(nodes)} cruces, {len(roads)} tramos ({sum(1 for r in roads if r['bridge'])} de puente), "
           f"{removed} quitados; tierra {land:.1f} km²; mayor desmonte o terraplén {cut:.1f} m; "

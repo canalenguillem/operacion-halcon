@@ -89,8 +89,13 @@ func test_los_edificios_singulares_estan_cerca_de_su_lugar() -> void:
 	var ids: Array[String] = []
 	for lm: Dictionary in m.landmarks:
 		ids.append(str(lm["id"]))
-	for id: String in ["catedral", "casino", "hospital", "comisaria", "banco", "gasolinera"]:
+	for id: String in ["ayuntamiento", "torre_brisa", "casino", "hospital", "comisaria", "banco", "gasolinera", "central"]:
 		assert_has(ids, id)
+	for lm: Dictionary in m.landmarks:  # en tierra y fuera de las calzadas y de la vía del tren
+		var c: Vector2 = lm["pos"]
+		assert_true(m.on_land(c), str(lm["id"]))
+		assert_gt(m.road_clearance(c), 0.0, str(lm["id"]))
+		assert_gt(m.rail_clearance(c), 0.0, str(lm["id"]))
 
 
 func test_esquinas_de_un_rectangulo_girado() -> void:
@@ -146,3 +151,77 @@ func test_no_hay_calles_sin_salida_salvo_los_fondos_de_saco() -> void:
 		if not ok:
 			bad.append(m.nodes[n])
 	assert_eq(bad.size(), 0, "finales sin salida no marcados en streets.json: %s" % [bad])
+
+
+# ---------------------------------------------------------------- ferrocarril
+
+func test_la_via_del_tren_tiene_cinco_estaciones_en_orden() -> void:
+	assert_gt(m.rail_length(), 5000.0)
+	assert_eq(m.rail_kind.size(), m.rail_pts.size())
+	var names: Array[String] = []
+	var last: float = -1.0
+	for st: Dictionary in m.rail_stations:
+		names.append(str(st["name"]))
+		assert_gt(float(st["s"]), last, "en orden a lo largo de la vía")
+		last = float(st["s"])
+	assert_eq(names, ["Villalba de la Sierra", "La Fundición", "Estación Central", "El Puerto", "Aeropuerto"])
+
+
+func test_la_via_no_pasa_de_su_pendiente_maxima() -> void:
+	for k: int in m.rail_pts.size() - 1:
+		var run: float = m.rail_s[k + 1] - m.rail_s[k]
+		var grade: float = absf(m.rail_pts[k + 1].y - m.rail_pts[k].y) / run
+		assert_lt(grade, 0.05, "pendiente en (%.0f, %.0f)" % [m.rail_pts[k].x, m.rail_pts[k].z])
+
+
+func test_los_andenes_son_llanos_y_estan_en_tierra() -> void:
+	for st: Dictionary in m.rail_stations:
+		var y0: float = m.rail_point(float(st["from"])).y
+		var y1: float = m.rail_point(float(st["to"])).y
+		assert_almost_eq(y0, y1, 0.05, str(st["name"]))
+		assert_true(m.on_land(st["pos"] as Vector2), "%s en tierra" % st["name"])
+
+
+func test_hay_viaducto_tunel_y_tramos_a_ras() -> void:
+	for kind: String in ["suelo", "viaducto", "tunel"]:
+		assert_true(kind in m.rail_kind, kind)
+
+
+func test_los_pasos_a_nivel_estan_a_la_altura_de_su_calle() -> void:
+	assert_gt(m.rail_crossings.size(), 0)
+	for c: Dictionary in m.rail_crossings:
+		var y: float = m.rail_point(float(c["s"])).y
+		assert_almost_eq(y, float(c["y"]), 0.3, "paso a nivel en %s" % str(c["pos"]))
+
+
+func test_ningun_edificio_pisa_la_via() -> void:
+	var hits: int = 0
+	for b: int in m.b_pos.size():
+		var p: Vector2 = m.b_pos[b]
+		var r: float = Vector2(m.b_size[b].x, m.b_size[b].z).length() / 2.0
+		for k: int in range(0, m.rail_pts.size() - 1):
+			if m.rail_kind[k] == "tunel":
+				continue
+			var a := Vector2(m.rail_pts[k].x, m.rail_pts[k].z)
+			var c := Vector2(m.rail_pts[k + 1].x, m.rail_pts[k + 1].z)
+			# el centro del edificio, a más de su media diagonal de la plataforma
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, c)) < m.rail_half_width + r * 0.5:
+				hits += 1
+				break
+	assert_eq(hits, 0)
+
+
+func test_distancia_a_la_via_del_tren() -> void:
+	var p: Vector3 = m.rail_pts[100]
+	assert_almost_eq(m.rail_clearance(Vector2(p.x, p.z)), -m.rail_half_width, 0.01, "en el eje")
+	assert_eq(m.rail_clearance(m.island_bounds().position), INF, "lejos")
+
+
+func test_la_fachada_de_un_singular_da_a_la_calle() -> void:
+	for lm: Dictionary in m.landmarks:
+		var c: Vector2 = lm["pos"]
+		var d: float = float(lm["d"])
+		var yaw: float = BuildingsBuilder.front_yaw(m, c, float(lm["yaw"]), d)
+		var front: Vector3 = Basis(Vector3.UP, yaw) * Vector3(0, 0, -d / 2.0)
+		var back: Vector3 = Basis(Vector3.UP, yaw) * Vector3(0, 0, d / 2.0)
+		assert_true(m.road_clearance(c + Vector2(front.x, front.z)) <= m.road_clearance(c + Vector2(back.x, back.z)) + 0.5, str(lm["id"]))

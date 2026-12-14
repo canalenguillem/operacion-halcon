@@ -44,7 +44,16 @@ var base_center: Vector2 = Vector2(0, -1000)
 var dest: Vector2 = Vector2(6000, 5000)
 var route_sams: PackedVector2Array = PackedVector2Array()
 var car_spots: PackedVector2Array = PackedVector2Array()
-var railway: PackedVector2Array = PackedVector2Array()
+## Ferrocarril (una línea de doble vía, ver `tools/map/rail.py`): eje con su altura (carril) cada
+## ~10 m, clase de cada punto («suelo», «viaducto», «tunel»), distancia recorrida hasta cada punto,
+## media anchura de la plataforma, estaciones {name, s, from, to, pos: Vector2, y, kind, yaw} y pasos a
+## nivel {pos: Vector2, s, road, y}.
+var rail_pts: PackedVector3Array = PackedVector3Array()
+var rail_kind: PackedStringArray = PackedStringArray()
+var rail_s: PackedFloat32Array = PackedFloat32Array()
+var rail_half_width: float = 6.0
+var rail_stations: Array[Dictionary] = []
+var rail_crossings: Array[Dictionary] = []
 ## Barrios: {id, name, style, poly: PackedVector2Array}.
 var districts: Array[Dictionary] = []
 ## Zonas sin calles (parque, golf, estadio…): id → polígono.
@@ -74,6 +83,8 @@ var overpasses: Array[Dictionary] = []
 var roundabouts: Array[Dictionary] = []
 
 var _cells: Dictionary = {}
+## Tramos de vía de tren por celda (como `_cells` con las calles).
+var _rail_cells: Dictionary = {}
 ## Calles que salen de cada cruce.
 var _adj: Array[PackedInt32Array] = []
 var _river_poly: PackedVector2Array = PackedVector2Array()
@@ -108,6 +119,77 @@ static func _poly(v: Variant) -> PackedVector2Array:
 	return out
 
 
+func _read_railway(v: Variant) -> void:
+	if not v is Dictionary:  # mapas viejos: lista vacía
+		return
+	var rd: Dictionary = v as Dictionary
+	rail_half_width = float(rd.get("half_width", 6.0))
+	for p: Variant in (rd.get("pts", []) as Array):
+		var a: Array = p as Array
+		rail_pts.append(Vector3(float(a[0]), float(a[2]), float(a[1])))
+		rail_s.append(0.0 if rail_s.is_empty() else rail_s[-1] + Vector2(rail_pts[-2].x, rail_pts[-2].z).distance_to(Vector2(float(a[0]), float(a[1]))))
+	for k: Variant in (rd.get("kind", []) as Array):
+		rail_kind.append(str(k))
+	for s: Variant in (rd.get("stations", []) as Array):
+		var sd: Dictionary = s as Dictionary
+		rail_stations.append({"name": str(sd["name"]), "s": float(sd["s"]), "from": float(sd["from"]), "to": float(sd["to"]),
+			"pos": _vec(sd["pos"]), "y": float(sd["y"]), "kind": str(sd["kind"]), "yaw": float(sd["yaw"])})
+	for k: int in rail_pts.size() - 1:
+		var a2 := Vector2(rail_pts[k].x, rail_pts[k].z)
+		var b2 := Vector2(rail_pts[k + 1].x, rail_pts[k + 1].z)
+		for p2: Vector2 in [a2, b2]:
+			var key := Vector2i(floori(p2.x / CELL), floori(p2.y / CELL))
+			if not _rail_cells.has(key):
+				_rail_cells[key] = PackedInt32Array()
+			if not (_rail_cells[key] as PackedInt32Array).has(k):
+				var cell: PackedInt32Array = _rail_cells[key]
+				cell.append(k)
+				_rail_cells[key] = cell
+	for c: Variant in (rd.get("crossings", []) as Array):
+		var cd: Dictionary = c as Dictionary
+		rail_crossings.append({"pos": _vec(cd["pos"]), "s": float(cd["s"]), "road": int(cd["road"]), "y": float(cd["y"])})
+
+
+## Distancia de `p` al borde de la plataforma de la vía del tren (negativa: encima); INF si no hay
+## vía cerca.
+func rail_clearance(p: Vector2) -> float:
+	var best: float = INF
+	var key := Vector2i(floori(p.x / CELL), floori(p.y / CELL))
+	for dx: int in [-1, 0, 1]:
+		for dz: int in [-1, 0, 1]:
+			for k: int in (_rail_cells.get(key + Vector2i(dx, dz), PackedInt32Array()) as PackedInt32Array):
+				var a := Vector2(rail_pts[k].x, rail_pts[k].z)
+				var b := Vector2(rail_pts[k + 1].x, rail_pts[k + 1].z)
+				best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)) - rail_half_width)
+	return best
+
+
+## Longitud de la línea de tren.
+func rail_length() -> float:
+	return 0.0 if rail_s.is_empty() else rail_s[-1]
+
+
+## Índice del tramo de vía que contiene la distancia `s` (desde el primer punto).
+func rail_segment(s: float) -> int:
+	var lo: int = 0
+	var hi: int = rail_s.size() - 1
+	while hi - lo > 1:
+		var mid: int = (lo + hi) / 2
+		if rail_s[mid] <= s:
+			lo = mid
+		else:
+			hi = mid
+	return lo
+
+
+## Punto del eje de la vía (a la altura del carril) a `s` metros del principio.
+func rail_point(s: float) -> Vector3:
+	var k: int = rail_segment(clampf(s, 0.0, rail_length()))
+	var len_k: float = rail_s[k + 1] - rail_s[k]
+	var t: float = 0.0 if len_k < 0.001 else clampf((s - rail_s[k]) / len_k, 0.0, 1.0)
+	return rail_pts[k].lerp(rail_pts[k + 1], t)
+
+
 func _read(d: Dictionary) -> void:
 	for p: Variant in (d["nodes"] as Array):
 		nodes.append(_vec(p))
@@ -140,7 +222,7 @@ func _read(d: Dictionary) -> void:
 	for h: Variant in (d["hills"] as Array):
 		var hd: Dictionary = h as Dictionary
 		hills.append({"id": str(hd["id"]), "center": _vec(hd["center"]), "radius": float(hd["radius"]), "height": float(hd["height"])})
-	railway = _poly(d["railway"])
+	_read_railway(d.get("railway", {}))
 	for l: Variant in (d.get("lakes", []) as Array):
 		var ld: Dictionary = l as Dictionary
 		lakes.append({"id": str(ld["id"]), "poly": _poly(ld["poly"]), "level": float(ld["level"]), "dam": _poly(ld["dam"])})
@@ -272,7 +354,9 @@ func on_land(p: Vector2) -> bool:
 	for l: Dictionary in lakes:
 		if Geometry2D.is_point_in_polygon(p, l["poly"] as PackedVector2Array):
 			return false
-	if Geometry2D.is_point_in_polygon(p, island):
+	# `is_point_in_polygon` falla en algún punto suelto (el rayo que lanza roza un vértice: pasó en
+	# (998.5, -212.6), a 380 m de la costa); con una segunda prueba 2 cm al lado no se cuela ninguno
+	if Geometry2D.is_point_in_polygon(p, island) or Geometry2D.is_point_in_polygon(p + Vector2(0.013, 0.017), island):
 		return true
 	for p2: PackedVector2Array in piers:
 		if Geometry2D.is_point_in_polygon(p, p2):

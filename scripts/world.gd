@@ -67,6 +67,10 @@ static func _points(pts: PackedVector2Array, y: float) -> Array[Vector3]:
 	return out
 
 
+## Trozos en que se juntan las piezas sueltas y distancia a la que se dejan de dibujar.
+const MERGE_CHUNK: float = 400.0
+const MERGE_RANGE: float = 3000.0
+
 var map: CityMap = CityMap.get_default()
 ## Relieve de la isla (alturas del suelo); se calcula en `build()`.
 var terrain: Terrain
@@ -83,6 +87,10 @@ var sky_mat: ProceduralSkyMaterial
 var lamp_positions: PackedVector3Array = PackedVector3Array()
 ## Postes de farolas y semáforos.
 var lamp_poles: PackedVector2Array = PackedVector2Array()
+## La vía del tren (sus barreras las mueve el tren).
+var railway: RailwayBuilder
+## Pinares, olivares, viñas, cañaverales y árboles del prado.
+var countryside: Countryside
 
 
 ## ¿Está el punto dentro del recinto de la base?
@@ -96,7 +104,7 @@ static func dest_distance(p: Vector3) -> float:
 
 
 ## ¿Se puede plantar un árbol aquí? (en tierra, en el campo o en las colinas con villas, lejos de
-## calles y recintos)
+## calles, de la vía del tren y de los recintos)
 static func clear_spot(x: float, z: float) -> bool:
 	var m: CityMap = CityMap.get_default()
 	var p := Vector2(x, z)
@@ -107,8 +115,8 @@ static func clear_spot(x: float, z: float) -> bool:
 		return false
 	var golf: PackedVector2Array = m.zones.get("golf", PackedVector2Array()) as PackedVector2Array
 	if Geometry2D.is_point_in_polygon(p, golf):
-		return fmod(absf(x * 0.13 + z * 0.07), 1.0) < 0.15  # en el golf, pocos
-	if m.in_zone(p):
+		return fmod(absf(x * 0.13 + z * 0.07), 1.0) < 0.15 and m.road_clearance(p) > 7.0  # en el golf, pocos (y no en sus calles)
+	if m.in_zone(p) or m.rail_clearance(p) < 4.0:  # ni en la vía del tren
 		return false
 	for b: PackedVector2Array in m.beaches:  # ni en la arena
 		if Geometry2D.is_point_in_polygon(p, b):
@@ -123,6 +131,11 @@ func build() -> void:
 	_build_ground()
 	_build_base()
 	_build_dest()
+	# las piezas sueltas (puentes, pilas, base, baterías…) en pocas mallas; lo que se mueve, aparte
+	var moving: Array[Node] = [barrier, marker]
+	moving.append_array(railway.gates)
+	moving.append_array(railway.gate_lights)
+	MeshMerger.merge(self, moving, MERGE_CHUNK, MERGE_RANGE)
 
 
 ## Aplica la calidad de sombras de las opciones.
@@ -206,71 +219,13 @@ func _build_ground() -> void:
 	furniture.build()
 	lamp_positions = furniture.lamp_heads
 	lamp_poles = furniture.poles
+	railway = RailwayBuilder.new(map, terrain, self)
+	railway.build()
 
-	# árboles (solo visuales)
-	var spots: Array[Transform3D] = []
-	var tries: int = 0
-	var area: Rect2 = map.island_bounds()
-	while spots.size() < 9000 and tries < 120000:
-		tries += 1
-		var x: float = rng.randf_range(area.position.x, area.end.x)
-		var z: float = rng.randf_range(area.position.y, area.end.y)
-		if clear_spot(x, z):
-			var s: float = rng.randf_range(0.8, 1.8)
-			spots.append(Transform3D(Basis().scaled(Vector3(s, s, s)), Vector3(x, terrain.surface(Vector2(x, z)) - 0.3, z)))
-	var trunk := CylinderMesh.new()
-	trunk.top_radius = 0.25
-	trunk.bottom_radius = 0.35
-	trunk.height = 3.0
-	trunk.radial_segments = 6
-	trunk.material = Build.mat(Color(0.35, 0.25, 0.15))
-	var crown := CylinderMesh.new()
-	crown.top_radius = 0.0
-	crown.bottom_radius = 2.2
-	crown.height = 6.0
-	crown.radial_segments = 7
-	crown.material = Build.mat(Color(0.14, 0.33, 0.14))
-	var round_crown := SphereMesh.new()
-	round_crown.radius = 2.4
-	round_crown.height = 4.2
-	round_crown.radial_segments = 8
-	round_crown.rings = 4
-	round_crown.material = Build.mat(Color(0.24, 0.42, 0.14))
-	var half: int = spots.size() / 2
-	_scatter(trunk, 1.5, spots)
-	_scatter(crown, 5.5, spots.slice(0, half))
-	_scatter(round_crown, 4.6, spots.slice(half))
+	# vegetación del campo por zonas (solo visual)
+	countryside = Countryside.new(map, terrain, self)
+	countryside.build()
 	_build_clouds()
-
-
-## Lado de los trozos en que se reparten los árboles y distancia a la que se dejan de dibujar
-## (con una sola malla para toda la isla se dibujaban todos siempre, también en las sombras).
-const TREE_CHUNK: float = 400.0
-const TREE_RANGE: float = 1500.0
-
-
-func _scatter(m: Mesh, height: float, spots: Array[Transform3D]) -> void:
-	var groups: Dictionary = {}
-	for t0: Transform3D in spots:
-		var t: Transform3D = t0
-		t.origin.y += height * t.basis.get_scale().y
-		var key := Vector2i(floori(t.origin.x / TREE_CHUNK), floori(t.origin.z / TREE_CHUNK))
-		if not groups.has(key):
-			groups[key] = [] as Array[Transform3D]
-		(groups[key] as Array[Transform3D]).append(t)
-	for key: Vector2i in groups:
-		var list: Array[Transform3D] = groups[key]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = m
-		mm.instance_count = list.size()
-		for i: int in list.size():
-			mm.set_instance_transform(i, list[i])
-		var mmi := MultiMeshInstance3D.new()
-		mmi.multimesh = mm
-		mmi.visibility_range_end = TREE_RANGE
-		mmi.visibility_range_end_margin = 100.0
-		add_child(mmi)
 
 
 ## Nubes: grupos de esferas aplastadas entre 900 y 1700 m (solo visuales).

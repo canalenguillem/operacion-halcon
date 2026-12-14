@@ -42,35 +42,44 @@ func _init(m: CityMap) -> void:
 	rows = ceili(r.size.y / CELL) + 2
 
 
-## Altura del suelo firme: la natural, pero junto a cada calle a la altura de su calzada, con un
-## talud que se alarga cuanto más alto sea el desmonte o el terraplén.
-func ground_height(p: Vector2) -> float:
-	var raw: float = map.relief_at(p)
-	var near: Array = map.closest_road(p, 90.0)
-	if near.is_empty():
-		return raw
-	var i: int = near[0]
-	var q: Vector2 = near[1]
-	var road: float = map.road_y(i, q)
-	var edge: float = map.width(i) / 2.0 + map.sidewalk + SHOULDER
-	var run: float = maxf(BANK_MIN, absf(raw - road) * BANK_RUN)
-	var t: float = smoothstep(edge + run, edge, p.distance_to(q))
-	return lerpf(raw, road, t)
+## Lo más bajo que queda la tierra de los barrios y junto a las calles (el mar está a
+## `CityBuilder.WATER_Y`, y es un plano: lo que quede por debajo sale inundado). El relieve del mapa
+## es una rejilla de 20 m que mezcla tierra y mar en la orilla y ahí baja de cero.
+const LAND_MIN: float = 0.0
+## Hasta dónde llega el talud de una calle (y se busca la calle más cercana).
+const BANK_REACH: float = 90.0
+## Explanación de los barrios: el suelo de las manzanas sale de las rasantes de las calles que hay a
+## menos de `URBAN_REACH` metros, cada una con peso 1 / (metros desde su acera + `URBAN_SOFT`)²; el
+## relieve natural cuenta como una calle a `URBAN_REACH` (pesa donde no hay calles cerca). En el borde
+## del barrio se funde con el campo a lo largo de `URBAN_BLEND` celdas.
+const URBAN_REACH: float = 70.0
+const URBAN_SOFT: float = 4.0
+const URBAN_BLEND: int = 6
+
+## Vértices que se suben a `LAND_MIN` al final (después de suavizar).
+var dry: PackedInt32Array = PackedInt32Array()
 
 
-## ¿Está el punto bajo una calzada o su acera?
-func _is_paved(p: Vector2) -> bool:
-	var near: Array = map.closest_road(p, 30.0)
-	if near.is_empty():
-		return false
-	var i: int = near[0]
-	return p.distance_to(near[1] as Vector2) < map.width(i) / 2.0 + map.sidewalk + 0.5
-
-
+## Altura de cada vértice, como en obra civil:
+## - En el campo, el relieve natural; junto a cada calle, a la altura de su calzada con un arcén
+##   llano y un talud (desmonte o terraplén) que se alarga cuanto más alto sea.
+## - En los barrios, explanado: cada manzana es una superficie suave entre las calles que la rodean
+##   (sin las lomas del relieve natural, que dejaban calles y edificios subiendo y bajando).
+## - Bajo cada calle, nunca por encima de su rasante; en tierra firme junto a las calles y en los
+##   barrios, nunca bajo el mar.
+## Las calles se recorren una vez cada una y anotan sus vértices cercanos (buscar para cada vértice
+## su calle más cercana era mucho más lento).
 func build() -> void:
-	heights.resize(cols * rows)
-	land.resize(cols * rows)
-	paved.resize(cols * rows)
+	var n: int = cols * rows
+	heights.resize(n)
+	land.resize(n)
+	paved.resize(n)
+	var raw := PackedFloat32Array()
+	raw.resize(n)
+	var firm := PackedByteArray()  # tierra de la isla sin el margen de la orilla
+	firm.resize(n)
+	var urban := PackedFloat32Array()
+	urban.resize(n)
 	var river: PackedVector2Array = map.river_polygon()
 	for row: int in rows:
 		var z: float = origin.y + row * CELL
@@ -80,18 +89,167 @@ func build() -> void:
 			for pier: PackedVector2Array in map.piers:
 				land_iv.append_array(_intervals(pier, z + dz, SHORE_PAD))
 		var river_iv: Array[Vector2] = _intervals(river, z, -SHORE_PAD)
+		var strict_iv: Array[Vector2] = _intervals(map.island, z, 0.0)
+		var strict_river: Array[Vector2] = _intervals(river, z, 0.0)
+		var district_iv: Array[Vector2] = []
+		for d: Dictionary in map.districts:
+			district_iv.append_array(_intervals(d["poly"] as PackedVector2Array, z, 0.0))
 		for col: int in cols:
 			var x: float = origin.x + col * CELL
-			var is_land: bool = _inside(land_iv, x) and not _inside(river_iv, x)
 			var k: int = row * cols + col
+			var is_land: bool = _inside(land_iv, x) and not _inside(river_iv, x)
 			land[k] = 1 if is_land else 0
-			heights[k] = ground_height(Vector2(x, z)) if is_land else CityBuilder.FLOOR_Y
-			paved[k] = 1 if is_land and _is_paved(Vector2(x, z)) else 0
-			if paved[k] == 1:  # bajo las calles, a la altura de la más baja (no asoma por ninguna)
-				heights[k] = minf(heights[k], map.paved_height(Vector2(x, z), 0.5))
+			raw[k] = map.relief_at(Vector2(x, z)) if is_land else CityBuilder.FLOOR_Y
+			firm[k] = 1 if is_land and _inside(strict_iv, x) and not _inside(strict_river, x) else 0
+			urban[k] = 1.0 if is_land and _inside(district_iv, x) else 0.0
+	urban = _box_blur(urban, URBAN_BLEND)
+
+	# lo que deja cada calle en los vértices de alrededor
+	var best_d := PackedFloat32Array()  # distancia a la calle más cercana…
+	var best_y := PackedFloat32Array()  # …su rasante a esa altura…
+	var best_band := PackedFloat32Array()  # …y su media anchura con la acera
+	var low_paved := PackedFloat32Array()  # la calzada más baja que pisa el vértice
+	var acc_w := PackedFloat32Array()  # explanación de los barrios: suma de pesos…
+	var acc_h := PackedFloat32Array()  # …y de pesos por rasante
+	for arr: PackedFloat32Array in [best_d, best_y, best_band, low_paved, acc_w, acc_h]:
+		arr.resize(n)
+	best_d.fill(INF)
+	low_paved.fill(INF)
+	for bed: Array in beds():
+		var a: Vector2 = bed[0]
+		var b: Vector2 = bed[1]
+		var ya: float = bed[2]
+		var yb: float = bed[3]
+		var band: float = bed[4]
+		var deck: bool = bed[5]  # puentes y pasos elevados no explanan el barrio
+		var len2: float = a.distance_squared_to(b)
+		var lo: Vector2 = Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2.ONE * BANK_REACH
+		var hi: Vector2 = Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2.ONE * BANK_REACH
+		for row: int in range(maxi(0, ceili((lo.y - origin.y) / CELL)), mini(rows, floori((hi.y - origin.y) / CELL) + 1)):
+			for col: int in range(maxi(0, ceili((lo.x - origin.x) / CELL)), mini(cols, floori((hi.x - origin.x) / CELL) + 1)):
+				var k: int = row * cols + col
+				if land[k] == 0:
+					continue
+				var v := Vector2(origin.x + col * CELL, origin.y + row * CELL)
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(v, a, b)
+				var d: float = v.distance_to(q)
+				if d > BANK_REACH:
+					continue
+				var y: float = lerpf(ya, yb, 0.0 if len2 < 0.001 else (q - a).dot(b - a) / len2)
+				if d < best_d[k]:
+					best_d[k] = d
+					best_y[k] = y
+					best_band[k] = band
+				if d < band + 0.5:
+					low_paved[k] = minf(low_paved[k], y)
+				if urban[k] > 0.0 and not deck and d < URBAN_REACH:
+					var w: float = (1.0 - smoothstep(URBAN_REACH * 0.5, URBAN_REACH, d)) / pow(maxf(d - band, 0.0) + URBAN_SOFT, 2.0)
+					acc_w[k] += w
+					acc_h[k] += w * y
+
+	var free_w: float = 1.0 / (URBAN_REACH * URBAN_REACH)
+	for k: int in n:
+		if land[k] == 0:
+			heights[k] = CityBuilder.FLOOR_Y
+			continue
+		var h: float = raw[k]
+		var near: bool = best_d[k] < INF
+		if near:
+			# arcén llano y talud hasta el relieve natural
+			var edge: float = best_band[k] + SHOULDER
+			var run: float = maxf(BANK_MIN, absf(raw[k] - best_y[k]) * BANK_RUN)
+			h = lerpf(raw[k], best_y[k], smoothstep(edge + run, edge, best_d[k]))
+		if urban[k] > 0.0:
+			var graded: float = (acc_h[k] + free_w * raw[k]) / (acc_w[k] + free_w)
+			if near:  # bajo la calle y su acera, su rasante
+				graded = lerpf(graded, best_y[k], smoothstep(best_band[k] + 6.0, best_band[k], best_d[k]))
+			h = lerpf(h, graded, urban[k])
+		paved[k] = 1 if near and best_d[k] < best_band[k] + 0.5 else 0
+		if paved[k] == 1:  # bajo las calles, a la altura de la más baja (no asoma por ninguna)
+			h = minf(h, low_paved[k])
+		heights[k] = h
+		if firm[k] == 1 and h < LAND_MIN and (urban[k] > 0.0 or best_d[k] < 40.0):
+			dry.append(k)
 	_flatten_roundabouts()
 	_dig_underpasses()
 	_smooth(SMOOTH_PASSES)
+	_clear_road_beds()
+	for k: int in dry:
+		heights[k] = maxf(heights[k], LAND_MIN)
+
+
+## Todo lo que se explana: cada calle y cada tramo de vía de tren a ras o en túnel (artificial, como
+## los de las autovías; en viaducto no):
+## [desde, hasta, altura desde, altura hasta, media anchura con la acera o el balasto, ¿tablero?].
+func beds() -> Array:
+	var out: Array = []
+	for i: int in map.road_count():
+		out.append([map.road_start(i), map.road_end(i), map.node_y[map.road_a[i]], map.node_y[map.road_b[i]],
+			map.width(i) / 2.0 + map.sidewalk, map.road_bridge[i]])
+	for k: int in map.rail_pts.size() - 1:
+		if map.rail_kind[k] != "viaducto" and map.rail_kind[k + 1] != "viaducto":
+			var pa: Vector3 = map.rail_pts[k]
+			var pb: Vector3 = map.rail_pts[k + 1]
+			out.append([Vector2(pa.x, pa.z), Vector2(pb.x, pb.z), pa.y - RAIL_BED, pb.y - RAIL_BED, map.rail_half_width, false])
+	return out
+
+
+## Lo que va el suelo bajo el carril en la vía a ras (balasto y traviesas).
+const RAIL_BED: float = 0.5
+
+
+## Media de cada valor con los de su alrededor (un cuadrado de `r` celdas a cada lado).
+func _box_blur(src: PackedFloat32Array, r: int) -> PackedFloat32Array:
+	var tmp := PackedFloat32Array()
+	tmp.resize(src.size())
+	var out := PackedFloat32Array()
+	out.resize(src.size())
+	var span: float = 2.0 * r + 1.0
+	for row: int in rows:
+		var sum: float = 0.0
+		for col: int in range(-r, r + 1):
+			sum += src[row * cols + clampi(col, 0, cols - 1)]
+		for col: int in cols:
+			tmp[row * cols + col] = sum / span
+			sum += src[row * cols + mini(col + r + 1, cols - 1)] - src[row * cols + maxi(col - r, 0)]
+	for col: int in cols:
+		var sum: float = 0.0
+		for row: int in range(-r, r + 1):
+			sum += tmp[clampi(row, 0, rows - 1) * cols + col]
+		for row: int in rows:
+			out[row * cols + col] = sum / span
+			sum += tmp[mini(row + r + 1, rows - 1) * cols + col] - tmp[maxi(row - r, 0) * cols + col]
+	return out
+
+
+## Explanación de las calles: ningún vértice a menos de una celda de la acera queda por encima de la
+## rasante (la altura de la calzada a su altura), salvo los que son de otra calzada. Las calles se dibujan apoyadas en el relieve y, si
+## un vértice del arcén quedara alto (el suavizado lo sube junto a un talud), el triángulo que pasa
+## bajo la acera haría joroba y el suelo asomaría por el asfalto. En los túneles el monte sigue encima.
+func _clear_road_beds() -> void:
+	var list: Array = beds()
+	for j: int in list.size():
+		if j < map.road_count() and map.road_tunnel[j] != 0:
+			continue
+		var a: Vector2 = list[j][0]
+		var b: Vector2 = list[j][1]
+		var ya: float = list[j][2]
+		var yb: float = list[j][3]
+		var len2: float = a.distance_squared_to(b)
+		var reach: float = float(list[j][4]) + CELL
+		var lo: Vector2 = Vector2(minf(a.x, b.x), minf(a.y, b.y)) - Vector2(reach, reach)
+		var hi: Vector2 = Vector2(maxf(a.x, b.x), maxf(a.y, b.y)) + Vector2(reach, reach)
+		for row: int in range(maxi(0, ceili((lo.y - origin.y) / CELL)), mini(rows, floori((hi.y - origin.y) / CELL) + 1)):
+			for col: int in range(maxi(0, ceili((lo.x - origin.x) / CELL)), mini(cols, floori((hi.x - origin.x) / CELL) + 1)):
+				var k: int = row * cols + col
+				if land[k] == 0:
+					continue
+				var v := Vector2(origin.x + col * CELL, origin.y + row * CELL)
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(v, a, b)
+				var d: float = v.distance_to(q)
+				# el suelo de otra calzada (el terraplén de una autovía junto a la calle) no se toca
+				if d < reach and (paved[k] == 0 or d < reach - CELL + 0.5):
+					heights[k] = minf(heights[k], lerpf(ya, yb, 0.0 if len2 < 0.001 else (q - a).dot(b - a) / len2))
 
 
 ## Bajo cada paso elevado, el suelo queda a la altura de la calle de abajo hasta una celda más allá
@@ -238,7 +396,8 @@ func make_node() -> Node3D:
 	return root
 
 
-## Color de cada vértice: hierba o matorral según el ruido, tierra en las laderas, roca arriba,
+## Color de cada vértice: hierba o matorral según el ruido, el tono de cada zona del campo
+## (pinar, olivar, viña, cañaveral: `Countryside.biome`), tierra en las laderas, roca arriba,
 ## arena en la orilla, la playa y el fondo del embalse, y verde de marisma.
 func _colors() -> PackedColorArray:
 	var colors := PackedColorArray()
@@ -253,6 +412,15 @@ func _colors() -> PackedColorArray:
 	var beach_boxes: Array[Rect2] = []
 	for b: PackedVector2Array in map.beaches:
 		beach_boxes.append(_bbox(b))
+	# parques, estadio y cementerio: su césped también lo pinta el terreno, que sigue las cuestas
+	var zone_polys: Array[PackedVector2Array] = []
+	var zone_boxes: Array[Rect2] = []
+	var zone_cols: Array[Color] = []
+	for id: String in map.zones:
+		if CityBuilder.ZONE_GROUND.has(id) and id != "golf":
+			zone_polys.append(map.zones[id] as PackedVector2Array)
+			zone_boxes.append(_bbox(map.zones[id] as PackedVector2Array))
+			zone_cols.append(CityBuilder.ZONE_GROUND[id] as Color)
 	# suelo de los barrios (el color del terreno, que sigue las cuestas)
 	var ground_polys: Array[PackedVector2Array] = []
 	var ground_boxes: Array[Rect2] = []
@@ -284,10 +452,25 @@ func _colors() -> PackedColorArray:
 			elif marsh_box.has_point(p) and Geometry2D.is_point_in_polygon(p, marsh):
 				c = Color(0.36, 0.45, 0.28).lerp(Color(0.5, 0.52, 0.36), n)
 			else:
+				var zoned: bool = false
+				for g: int in zone_polys.size():
+					if zone_boxes[g].has_point(p) and Geometry2D.is_point_in_polygon(p, zone_polys[g]):
+						c = zone_cols[g].lerp(c, 0.2)
+						zoned = true
+						break
 				for g: int in ground_polys.size():
+					if zoned:
+						break
 					if ground_boxes[g].has_point(p) and Geometry2D.is_point_in_polygon(p, ground_polys[g]):
 						c = ground_cols[g].lerp(c, 0.15)
+						zoned = true
 						break
+				if not zoned:  # el campo: el tono de su zona
+					var zone: String = Countryside.biome(Countryside.DATA, p, h, ny, Countryside.river_distance(map, p),
+						false, Countryside.parcel_roll(Countryside.DATA, p))
+					var tint: Color = Countryside.ground_tint(Countryside.DATA, zone)
+					if tint.a > 0.0:
+						c = c.lerp(Color(tint.r, tint.g, tint.b), 0.6 + 0.25 * n)
 				if h > 160.0:
 					c = c.lerp(Color(0.5, 0.47, 0.42), smoothstep(160.0, 300.0, h))  # roca en la sierra
 				if ny < 0.9:

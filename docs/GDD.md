@@ -27,6 +27,10 @@ Empezar → Robar coche → Llegar a la base → Robar caza → Despegar y huir 
 
 Se pierde si el jugador muere, si el caza que pilota se destruye o si no quedan cazas.
 
+## La ciudad
+
+Puerto Brisa tiene barrios con carácter propio: el Centro de rascacielos con la Torre Brisa, el Ensanche de manzanas con chaflán, barrios de bloques, el Barrio del Farol (la zona roja: casas viejas con bares y clubs de neón), Las Cañas (la zona de droga: chabolas, coches quemados y hogueras), el polígono de La Fundición con la central térmica, el puerto, Los Altos con las mansiones y los pueblos de la sierra. Los edificios singulares (ayuntamiento, hospital, comisaría, casino, museo, universidad…) están junto a su lugar del mapa. Por ahora es decorado: nadie vive en las zonas roja y de droga.
+
 ## Reglas
 
 - **Nivel de búsqueda** (0-5 estrellas): 1 al robar un coche, 4 al ser detectado en la base, 5 al robar el caza. Por ahora solo se muestra; en la ciudad no hay policía.
@@ -35,6 +39,7 @@ Se pierde si el jugador muere, si el caza que pilota se destruye o si no quedan 
 - **Soldados** (18): 40 de salud, disparan cada 1-1,8 s hasta 95 m, con más puntería de cerca. Hacen 5 de daño a pie, 2 al coche y 1,2 al caza. Se les puede atropellar.
 - **Coche:** 144 km/h, 100 de resistencia; los choques fuertes lo dañan y al explotar expulsa al conductor con 40 de daño.
 - **Caza:** 540 km/h, 100 de resistencia. En tierra W acelera y despega solo a 250 km/h; si sigues con W pulsada al despegar, no baja el morro hasta que la sueltas. Por debajo de 200 km/h en el aire entra en pérdida. Chocar contra algo en vuelo lo destruye; tocar suelo plano con poco ángulo es aterrizar.
+- **Tren de cercanías:** dos trenes de tres coches van y vienen entre Villalba de la Sierra y el aeropuerto (80 km/h, 20 s en cada estación). Las barreras de los tres pasos a nivel de La Fundición bajan unos 14 s antes de que llegue un tren. Lo que pilla un tren en marcha queda destrozado: el coche explota y el jugador a pie muere.
 - **Misiles:** 5 baterías (3 en la base, 2 en la ruta). Disparan al caza a más de 25 m de altura y entre 250 y 2600 m, cada 8-12 s, con 2 misiles en el aire como máximo. Misil: 666 km/h, giro limitado (se le puede esquivar girando fuerte), 34 de daño. **Bengalas** (12): cada una despista con un 75 % a los misiles cercanos.
 
 ## Controles

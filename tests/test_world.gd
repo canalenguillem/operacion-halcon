@@ -53,3 +53,27 @@ func test_las_baterias_de_la_base_estan_dentro_y_las_de_ruta_fuera() -> void:
 		assert_true(World.in_base(p))
 	for p: Vector3 in World.ROUTE_SAMS:
 		assert_false(World.in_base(p))
+
+
+func test_no_se_plantan_arboles_en_la_via_del_tren() -> void:
+	var m: CityMap = CityMap.get_default()
+	for k: int in range(0, m.rail_pts.size(), 7):
+		assert_false(World.clear_spot(m.rail_pts[k].x, m.rail_pts[k].z), "vía en (%.0f, %.0f)" % [m.rail_pts[k].x, m.rail_pts[k].z])
+
+
+func test_los_edificios_se_reparten_en_trozos_sin_perder_ninguno() -> void:
+	var m: CityMap = CityMap.get_default()
+	var terrain := Terrain.new(m)
+	terrain.build()
+	var root := Node3D.new()
+	add_child(root)
+	BuildingsBuilder.new(m, terrain, root).build()
+	var bodies: int = 0
+	var chunks: int = 0
+	for c: Node in root.get_children():
+		if str(c.name).begins_with("Buildings_body"):
+			bodies += (c as MultiMeshInstance3D).multimesh.instance_count
+			chunks += 1
+	assert_between(bodies, m.building_count(), m.building_count() * 11 / 10, "al menos un cuerpo por edificio")
+	assert_gt(chunks, 10, "en varios trozos")
+	root.free()

@@ -69,3 +69,23 @@ func test_el_embalse_tiene_el_fondo_bajo_el_agua_y_la_orilla_encima() -> void:
 func test_la_muestra_coincide_con_los_vertices_de_la_rejilla() -> void:
 	var p := t.origin + Vector2(Terrain.CELL * 150, Terrain.CELL * 120)
 	assert_almost_eq(t.sample(p), t.heights[120 * t.cols + 150], 0.001)
+
+
+## El mar es un plano a `CityBuilder.WATER_Y`: lo que queda por debajo sale inundado.
+func test_ninguna_calle_queda_bajo_el_nivel_del_mar() -> void:
+	var low: float = INF
+	for y: float in m.node_y:
+		low = minf(low, y)
+	assert_gte(low, 0.0, "cruce más bajo (m)")
+
+
+func test_el_suelo_de_los_barrios_y_junto_a_las_calles_no_queda_bajo_el_agua() -> void:
+	var wet: Array[Vector2] = []
+	for k: int in t.heights.size():
+		if t.land[k] == 0 or t.heights[k] >= CityBuilder.WATER_Y + 0.3:
+			continue
+		var p: Vector2 = t.origin + Vector2(k % t.cols, floori(float(k) / t.cols)) * Terrain.CELL
+		if m.on_land(p) and (m.district_at(p) != "" or not m.closest_road(p, 40.0).is_empty()):
+			wet.append(p)
+	assert_eq(wet.size(), 0, "bajo el agua: %s" % [wet.slice(0, 5)])
+
